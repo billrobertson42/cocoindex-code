@@ -47,8 +47,11 @@ Rules:
 5. CLI first. Every feature is reachable and testable through the CLI before any GUI.
    'search --json' is the contract the GUI will consume. The 'eval' command measures
    retrieval with saved queries; a change to search behavior updates or reruns it.
-6. Checks: 'uv run prek run --all-files' (Ruff lint and format, mypy, pytest). Tests live
-   in tests/ and use pytest.
+6. Checks: run each pre-commit hook on its own with 'uv run prek run --all-files <hook-id>'
+   (ids in .pre-commit-config.yaml), except gitleaks, which needs network access to install
+   Go. Never run mypy or pytest outside the scope the hooks use. A failure that also happens
+   on a clean checkout of the branch's base is pre-existing: report it as such; it does not
+   fail the task. Tests live in tests/ and use pytest; export COCOINDEX_DISABLE_USAGE_TRACKING=1.
 7. Never commit, push or open pull requests. The main session reviews and commits.
 `
 
@@ -256,7 +259,7 @@ log(`Build: ${build.filesChanged.length} files changed, ${build.testsAdded.lengt
 // Review and fix loop
 // ---------------------------------------------------------------------------
 const runChecks = label => agent(
-  `${ctx}\n\nRun the project checks (${scout.checkCommands.join('; ') || 'uv run prek run --all-files'}) and report each failing command with the relevant excerpt. Auto-formatting by the hooks is fine; do not change code otherwise.`,
+  `${ctx}\n\nRun the project checks as rule 6 describes and report each failing command with the relevant excerpt. Leave out failures that also occur on the base commit (check with git stash or a clean worktree when unsure), and set allPassed from the rest. Auto-formatting by the hooks is fine; do not change code otherwise.`,
   { label, phase: 'Review', schema: CHECKS },
 )
 

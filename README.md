@@ -296,6 +296,7 @@ The background daemon starts automatically on first use.
 | `ccc grep <pattern> [path]` | Structural code search by example (no index needed) |
 | `ccc status` | Show index stats (chunk count, file count, language breakdown) |
 | `ccc duplicates` | Group similar chunks from the existing index |
+| `ccc eval <queries.yml>` | Measure retrieval quality (recall@5, recall@10, MRR) on saved queries |
 | `ccc mcp` | Run as MCP server in stdio mode |
 | `ccc doctor` | Run diagnostics — checks settings, daemon, model, file matching, and index health |
 | `ccc reset` | Delete index databases. `--all` also removes settings. `-f` skips confirmation. |
@@ -336,6 +337,42 @@ because the indexer overlaps neighboring chunks. Treat similarity groups as
 candidates for manual review. The exact comparison takes quadratic time in
 the number of selected chunks, so use file and language filters on large
 indexes.
+
+<!-- Modified in this fork: ccc eval section below and the `ccc eval` row in the command table above -->
+### Retrieval evaluation (`ccc eval`)
+
+`ccc eval` runs saved queries through the same daemon search as `ccc search`
+and reports, per query, the rank of the first result from an expected file.
+The query file is a YAML list:
+
+```yaml
+- query: calculate fibonacci number
+  expect: main.py                       # one path, relative to the project root
+- query: database connection
+  expect: [lib/database.py, lib/db.py]  # or several; the earliest hit counts
+  lang: python                          # optional, as `ccc search --lang` (string or list)
+  path: 'lib/*'                         # optional, as `ccc search --path`, relative to the project root
+```
+
+```bash
+ccc eval queries.yml                    # per-query table and summary
+ccc eval queries.yml --json             # same as JSON: {"queries": [...], "summary": {...}}
+ccc eval queries.yml --min-recall 0.8   # exit 1 when recall@10 is below 0.8
+ccc eval queries.yml --refresh          # update the index first
+```
+
+Ranks count chunks, not files, so several chunks of one unrelated file each
+push the expected file down. A query whose expected files are not in the top
+`--limit` results (default 10, minimum 10) is a miss. recall@k is the fraction
+of queries with a hit at rank k or better; MRR is the mean of 1/rank, with
+0 for a miss. Unlike `ccc search`, results are not scoped to the current
+directory, so scores are the same wherever the command runs. Keep the query
+file outside the indexed tree, or exclude it, so it is not returned as a result.
+A failed search exits 1 instead of counting as a miss. So does an `expect` path
+that names no indexed file (renamed, deleted, misspelled, or differing in case
+or Unicode normalization): the error names the entry and the path, and suggests
+the indexed path when only case or normalization differs.
+<!-- End of fork section: ccc eval -->
 
 ### Structural Search (`ccc grep`)
 

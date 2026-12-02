@@ -1,5 +1,7 @@
 """CLI entry point for cocoindex-code (ccc command)."""
 
+# Modified in this fork: adds the `eval` command (logic in _eval.py).
+
 from __future__ import annotations
 
 import functools
@@ -782,6 +784,107 @@ def duplicates(
                 _echo_search_text(
                     f"  {chunk.file_path}:{chunk.start_line}-{chunk.end_line} [{chunk.language}]"
                 )
+
+
+@app.command("eval")
+@_catch_daemon_start_error
+def eval_queries(
+    queries_file: Path = _typer.Argument(
+        ..., exists=True, dir_okay=False, readable=True, help="YAML file of saved queries"
+    ),
+    limit: int = _typer.Option(10, "--limit", min=10, help="Results fetched per query"),
+    refresh: bool = _typer.Option(False, "--refresh", help="Refresh index before evaluating"),
+    json_output: bool = _typer.Option(False, "--json", help="Output results as JSON"),
+    min_recall: float | None = _typer.Option(
+        None,
+        "--min-recall",
+        min=0.0,
+        max=1.0,
+        help="Exit non-zero when recall@10 is below this value",
+    ),
+) -> None:
+    """Measure retrieval quality (recall@5, recall@10, MRR) on saved queries.
+
+    Unlike `search`, results are not scoped to the current directory, so scores
+    do not depend on where the command runs.
+    """
+    import math
+    import sqlite3
+
+    from ._eval import (
+        EvalReport,
+        QueryResult,
+        find_unknown_expects,
+        indexed_file_paths,
+        load_queries,
+        score_query,
+        summarize,
+    )
+
+    if min_recall is not None and not math.isfinite(min_recall):
+        raise _typer.BadParameter("must be finite", param_hint="--min-recall")
+    try:
+        queries = load_queries(queries_file)
+    except ValueError as exc:
+        _typer.echo(f"Error: {queries_file}: {exc}", err=True)
+        raise _typer.Exit(code=1) from exc
+
+    project_root = str(require_project_root())
+    if refresh:
+        _run_index_with_progress(project_root)
+
+    results: list[QueryResult] = []
+    for q in queries:
+        resp = _search_with_wait_spinner(
+            project_root=project_root,
+            query=q.query,
+            languages=q.lang,
+            paths=[q.path] if q.path is not None else None,
+            limit=limit,
+        )
+        if not resp.success:
+            _typer.echo(f"Search failed for query {q.query!r}: {resp.message}", err=True)
+            raise _typer.Exit(code=1)
+        results.append(score_query(q, [r.file_path for r in resp.results]))
+
+    # The searches waited for the index, so its file set is current here.
+    try:
+        unknown = find_unknown_expects(
+            queries, indexed_file_paths(target_sqlite_db_path(Path(project_root)))
+        )
+    except (sqlite3.Error, ValueError) as exc:
+        _typer.echo(f"Eval failed: {exc}", err=True)
+        raise _typer.Exit(code=1) from exc
+    if unknown:
+        for u in unknown:
+            hint = "" if u.suggestion is None else f" (did you mean {u.suggestion!r}?)"
+            _typer.echo(
+                f"{queries_file}: entry {u.entry} ({u.query!r}): expected file {u.path!r}"
+                f" is not in the index{hint}",
+                err=True,
+            )
+        raise _typer.Exit(code=1)
+    summary = summarize(results)
+
+    if json_output:
+        report = EvalReport(queries=results, summary=summary)
+        sys.stdout.buffer.write(_msgspec.json.encode(report) + b"\n")
+        sys.stdout.buffer.flush()
+    else:
+        _typer.echo(f"{'Rank':>4}  Query")
+        for r in results:
+            rank = "miss" if r.rank is None else str(r.rank)
+            _echo_search_text(f"{rank:>4}  {r.query}")
+        _typer.echo(
+            f"\nQueries: {summary.total}  recall@5: {summary.recall_at_5:.3f}"
+            f"  recall@10: {summary.recall_at_10:.3f}  MRR: {summary.mrr:.3f}"
+        )
+
+    if min_recall is not None and summary.recall_at_10 < min_recall:
+        _typer.echo(
+            f"recall@10 {summary.recall_at_10:.3f} is below --min-recall {min_recall}", err=True
+        )
+        raise _typer.Exit(code=1)
 
 
 @app.command()

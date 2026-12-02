@@ -1,7 +1,7 @@
 export const meta = {
   name: 'implement-task',
   description: 'Implement one task of the local desktop search fork: scout, design if needed, build, check, adversarial review, fix until clean, check the phase gate',
-  whenToUse: 'Once per task from the local desktop search plan. Args: {task, phase?, gate?, maxRounds?}',
+  whenToUse: 'Once per task from the local desktop search plan. Args: {task, repo?, phase?, gate?, maxRounds?}',
   phases: [
     { title: 'Scout', detail: 'map the code the task touches and size it' },
     { title: 'Design', detail: 'competing approaches and a judge, only for medium or large tasks' },
@@ -21,6 +21,7 @@ const TASK = A.task
 const PLAN_PHASE = A.phase || 'unspecified'
 const GATE = A.gate || null
 const MAX_ROUNDS = A.maxRounds || 3
+const REPO = A.repo || '.'
 
 // Project rules every agent works under. Kept here so the workflow carries them
 // even before the repository has a CLAUDE.md.
@@ -51,7 +52,7 @@ Rules:
 7. Never commit, push or open pull requests. The main session reviews and commits.
 `
 
-const ctx = `Task: ${TASK}\nPlan phase: ${PLAN_PHASE}\n${RULES}`
+const ctx = `Repository: ${REPO} (run every command and edit every file there; it is a git checkout of the fork)\nTask: ${TASK}\nPlan phase: ${PLAN_PHASE}\n${RULES}`
 
 // ---------------------------------------------------------------------------
 // Schemas

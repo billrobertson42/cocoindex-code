@@ -14,6 +14,7 @@ from test_e2e import (  # noqa: F401  (e2e_project is a fixture)
     runner,
 )
 
+from cocoindex_code._identity import SETTINGS_DIR_NAME
 from cocoindex_code.cli import app
 
 EVAL_QUERIES_YML = """\
@@ -166,7 +167,7 @@ def test_session_eval_unknown_expect_and_refresh(e2e_project: Path) -> None:  # 
 def test_session_eval_reports_search_failure(e2e_project: Path) -> None:  # noqa: F811
     """A daemon-side search failure exits 1 instead of scoring the query as a miss."""
     # Settings the daemon cannot parse make it fail to load the project.
-    settings_dir = e2e_project / ".cocoindex_code"
+    settings_dir = e2e_project / SETTINGS_DIR_NAME
     settings_dir.mkdir()
     (settings_dir / "settings.yml").write_text("include_patterns: [unclosed\n")
     queries_file = _write_queries(

@@ -1,5 +1,7 @@
 """Threshold-based duplicate detection over an existing code index."""
 
+# Modified in this fork: names come from _identity.py.
+
 from __future__ import annotations
 
 from contextlib import closing
@@ -9,8 +11,10 @@ import msgspec
 import numpy as np
 from cocoindex.connectors import sqlite
 
+from ._identity import COMMAND
+
 _BLOCK_SIZE = 256
-_NO_INDEX_MESSAGE = "Index not created yet. Run `ccc index` first."
+_NO_INDEX_MESSAGE = f"Index not created yet. Run `{COMMAND} index` first."
 
 
 class ChunkLocation(msgspec.Struct, frozen=True):

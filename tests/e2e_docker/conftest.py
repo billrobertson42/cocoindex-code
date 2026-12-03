@@ -1,5 +1,8 @@
 """Shared fixtures for Dockerized end-to-end tests.
 
+Modified in this fork: builds the image with its default install spec (the
+fork's own source) and uses the fork's names.
+
 All tests here are gated behind the ``docker_e2e`` pytest marker AND a
 ``skipif not docker_available()`` so that missing Docker on the host skips
 cleanly instead of failing.
@@ -23,13 +26,14 @@ FIXTURE_PROJECT = REPO_ROOT / "tests" / "e2e_docker_fixtures" / "sample_project"
 
 @pytest.fixture(scope="session")
 def docker_image() -> str:
-    """Build the image once per test session, installing cocoindex-code from the
-    local source tree (not PyPI) so tests exercise the current changes. Returns the tag.
+    """Build the image once per test session. The Dockerfile's default install
+    spec is the local source tree (the fork is not on PyPI), so the build uses
+    no override and tests exercise the current changes. Returns the tag.
     """
-    # Tests exercise the `full` variant so `ccc init -f` in non-TTY mode can
+    # Tests exercise the `full` variant so `ccd init -f` in non-TTY mode can
     # fall back to sentence-transformers (the slim variant requires
     # `--litellm-model`, which would add setup boilerplate to every test).
-    tag = "cocoindex-code:pytest"
+    tag = "cocoindex-doc:pytest"
     subprocess.run(
         [
             "docker",
@@ -38,8 +42,6 @@ def docker_image() -> str:
             str(DOCKERFILE),
             "--build-arg",
             "CCC_VARIANT=full",
-            "--build-arg",
-            "CCC_INSTALL_SPEC=/ccc-src[full]",
             "-t",
             tag,
             str(REPO_ROOT),
@@ -68,11 +70,11 @@ def container(
 ) -> Iterator[str]:
     """Start a fresh container with the sample project bind-mounted at /workspace.
 
-    Uses an anonymous cocoindex-data volume so each test starts with a clean
+    Uses an anonymous data volume so each test starts with a clean
     DB / model cache (the image's copy-up populates the cache from the
     baked-in path).
     """
-    name = f"ccc-e2e-{uuid.uuid4().hex[:12]}"
+    name = f"ccd-e2e-{uuid.uuid4().hex[:12]}"
     host_ws = str(fixture_workspace)
     try:
         subprocess.run(
@@ -88,7 +90,7 @@ def container(
                 "-v",
                 "/var/cocoindex",  # anonymous volume per-test
                 "-e",
-                f"COCOINDEX_CODE_HOST_PATH_MAPPING=/workspace={host_ws}",
+                f"COCOINDEX_DOC_HOST_PATH_MAPPING=/workspace={host_ws}",
                 docker_image,
             ],
             check=True,
@@ -111,7 +113,7 @@ def _wait_for_daemon_ready(container_name: str, timeout: float) -> None:
                 container_name,
                 "sh",
                 "-c",
-                "test -S /var/run/cocoindex_code/daemon.sock",
+                "test -S /var/run/cocoindex_doc/daemon.sock",
             ],
             capture_output=True,
             check=False,

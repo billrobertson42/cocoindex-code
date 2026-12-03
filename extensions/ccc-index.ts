@@ -1,10 +1,13 @@
 /**
  * Oh My Pi extension — same contract as Claude/Grok hooks/hooks.json:
- *   session_start              → incremental `ccc index` if the project is initialized
+ *   session_start              → incremental `ccd index` if the project is initialized
  *   tool_result after edits    → same (Edit/Write/MultiEdit/search_replace + OMP names)
  *
- * Fail-open: missing `ccc`, an uninitialized project (no `.cocoindex_code/settings.yml`),
+ * Fail-open: missing `ccd`, an uninitialized project (no `.cocoindex_doc/settings.yml`),
  * or a failed index never throws into the session.
+ *
+ * Modified in this fork (cocoindex-doc): runs `ccd` and reads `.cocoindex_doc` and
+ * COCOINDEX_DOC_DIR instead of upstream's command, settings dir and variable.
  */
 
 import { spawn } from "node:child_process";
@@ -37,12 +40,12 @@ type ExtensionApi = {
   ) => void;
 };
 
-// ccc's user settings dir (global_settings.yml, daemon files). Auto-indexing never
+// ccd's user settings dir (global_settings.yml, daemon files). Auto-indexing never
 // runs in the directory that contains it: a project there covers every directory
-// below it, and is usually left over from an older ccc that auto-initialized $HOME.
+// below it.
 function userSettingsDir(): string {
   return resolvedPath(
-    process.env.COCOINDEX_CODE_DIR || join(homedir(), ".cocoindex_code"),
+    process.env.COCOINDEX_DOC_DIR || join(homedir(), ".cocoindex_doc"),
   );
 }
 
@@ -63,13 +66,13 @@ function isFile(path: string): boolean {
   }
 }
 
-// Mirrors ccc's find_project_root (`.cocoindex_code/settings.yml` marks a project),
+// Mirrors ccd's find_project_root (`.cocoindex_doc/settings.yml` marks a project),
 // except that it never returns the directory holding the user settings dir.
 function findInitializedRoot(cwd: string): string | null {
   const userDir = userSettingsDir();
   let dir = cwd;
   for (let i = 0; i < 32; i++) {
-    const settingsDir = join(dir, ".cocoindex_code");
+    const settingsDir = join(dir, ".cocoindex_doc");
     if (
       isFile(join(settingsDir, "settings.yml")) &&
       resolvedPath(settingsDir) !== userDir
@@ -87,7 +90,7 @@ function findInitializedRoot(cwd: string): string | null {
 
 function runIndex(root: string): Promise<void> {
   const { promise, resolve } = Promise.withResolvers<void>();
-  const child = spawn("ccc", ["index"], {
+  const child = spawn("ccd", ["index"], {
     cwd: root,
     stdio: "ignore",
   });
@@ -105,7 +108,7 @@ function runIndex(root: string): Promise<void> {
 }
 
 export default function cccIndex(pi: ExtensionApi): void {
-  pi.setLabel?.("ccc-index");
+  pi.setLabel?.("ccd-index");
 
   let running = false;
   let queued = false;

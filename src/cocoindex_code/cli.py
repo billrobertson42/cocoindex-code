@@ -1,6 +1,7 @@
 """CLI entry point for cocoindex-code (ccc command)."""
 
-# Modified in this fork: adds the `eval` command (logic in _eval.py).
+# Modified in this fork: adds the `eval` command (logic in _eval.py); names come
+# from _identity.py.
 
 from __future__ import annotations
 
@@ -23,6 +24,13 @@ if TYPE_CHECKING:
         ProjectStatusResponse,
     )
 
+from ._identity import (
+    COMMAND,
+    DISPLAY_NAME,
+    ENV_HOST_CWD,
+    SETTINGS_DIR_NAME,
+    install_with_extra_hint,
+)
 from ._version import __version__
 from .protocol import SearchResponse
 from .settings import (
@@ -45,8 +53,8 @@ from .settings import (
 )
 
 app = _typer.Typer(
-    name="ccc",
-    help="CocoIndex Code — index and search codebases.",
+    name=COMMAND,
+    help=f"{DISPLAY_NAME} — index and search codebases.",
     no_args_is_help=True,
 )
 
@@ -56,14 +64,14 @@ app.add_typer(daemon_app, name="daemon")
 
 @app.callback()
 def _apply_host_cwd() -> None:
-    """Honor ``COCOINDEX_CODE_HOST_CWD`` when forwarded from a ``docker exec`` wrapper.
+    """Honor ``COCOINDEX_DOC_HOST_CWD`` when forwarded from a ``docker exec`` wrapper.
 
     The env var carries the host shell's pwd verbatim. We normalize it through
     the host path mapping to container form and ``chdir`` there so
     cwd-driven discovery (``find_project_root`` etc.) sees the user's real
     project subtree. Unset → no-op.
     """
-    host_cwd = os.environ.get("COCOINDEX_CODE_HOST_CWD")
+    host_cwd = os.environ.get(ENV_HOST_CWD)
     if not host_cwd:
         return
     target = normalize_input_path(host_cwd)
@@ -71,7 +79,7 @@ def _apply_host_cwd() -> None:
         os.chdir(target)
     except OSError as e:
         _typer.echo(
-            f"Warning: COCOINDEX_CODE_HOST_CWD={host_cwd!r} → {target!r} "
+            f"Warning: {ENV_HOST_CWD}={host_cwd!r} → {target!r} "
             f"is not accessible: {e}. Continuing with cwd={os.getcwd()!r}.",
             err=True,
         )
@@ -105,7 +113,7 @@ def require_project_root(*, auto_init: bool = False) -> Path:
         else:
             _typer.echo(
                 f"Error: Global settings not found: {format_path_for_display(gs_path)}\n"
-                "Run `ccc init` to create it with default settings.",
+                f"Run `{COMMAND} init` to create it with default settings.",
                 err=True,
             )
             raise _typer.Exit(code=1)
@@ -115,7 +123,7 @@ def require_project_root(*, auto_init: bool = False) -> Path:
     if root is None:
         _typer.echo(
             "Error: Not in an initialized project directory.\n"
-            "Run `ccc init` in your project root to get started.",
+            f"Run `{COMMAND} init` in your project root to get started.",
             err=True,
         )
         raise _typer.Exit(code=1)
@@ -349,12 +357,12 @@ def _search_with_wait_spinner(
     return resp
 
 
-_GITIGNORE_COMMENT = "# CocoIndex Code (ccc)"
-_GITIGNORE_ENTRY = "/.cocoindex_code/"
+_GITIGNORE_COMMENT = f"# {DISPLAY_NAME} ({COMMAND})"
+_GITIGNORE_ENTRY = f"/{SETTINGS_DIR_NAME}/"
 
 
 def add_to_gitignore(project_root: Path) -> None:
-    """Add ``/.cocoindex_code/`` to ``.gitignore`` if ``.git`` exists.
+    """Add ``/.cocoindex_doc/`` to ``.gitignore`` if ``.git`` exists.
 
     Creates ``.gitignore`` if it doesn't exist.  Skips if the entry is already
     present.
@@ -377,7 +385,7 @@ def add_to_gitignore(project_root: Path) -> None:
 
 
 def remove_from_gitignore(project_root: Path) -> None:
-    """Remove ``/.cocoindex_code/`` entry and its comment from ``.gitignore``."""
+    """Remove ``/.cocoindex_doc/`` entry and its comment from ``.gitignore``."""
     gitignore = project_root / ".gitignore"
     if not gitignore.is_file():
         return
@@ -443,7 +451,7 @@ def _resolve_embedding_choice(
             return EmbeddingSettings(provider="sentence-transformers", model=DEFAULT_ST_MODEL)
         _typer.echo(
             "Error: sentence-transformers is not installed and stdin is not a TTY.\n"
-            "Either install the extra (`pip install 'cocoindex-code[embeddings-local]'`)\n"
+            f"Either install the extra ({install_with_extra_hint('embeddings-local')})\n"
             "or pass `--litellm-model MODEL` to select a LiteLLM model.",
             err=True,
         )
@@ -470,7 +478,8 @@ def _resolve_embedding_choice(
     else:
         _typer.echo(
             "sentence-transformers is not installed — only `litellm` is available.\n"
-            "To enable local embeddings, install `cocoindex-code[embeddings-local]`."
+            "To enable local embeddings, run "
+            f"{install_with_extra_hint('embeddings-local')}."
         )
         provider = "litellm"
 
@@ -565,7 +574,7 @@ def _print_init_next_steps(settings_path: Path) -> None:
         "     to change the model or add API keys under `envs:`.",
         err=True,
     )
-    _typer.echo("  2. Run  `ccc doctor`  to verify.", err=True)
+    _typer.echo(f"  2. Run  `{COMMAND} doctor`  to verify.", err=True)
     _typer.echo()  # trailing blank before whatever init prints next
 
 
@@ -648,7 +657,7 @@ def init(
     ),
     force: bool = _typer.Option(False, "-f", "--force", help="Skip parent directory warning"),
 ) -> None:
-    """Initialize a project for cocoindex-code."""
+    """Initialize a project."""
     cwd = Path.cwd().resolve()
     settings_file = project_settings_path(cwd)
 
@@ -677,15 +686,15 @@ def init(
             display_parent = format_path_for_display(parent)
             _typer.echo(
                 f"Warning: A parent directory has a project marker: {display_parent}\n"
-                "You might want to run `ccc init` there instead.\n"
-                "Use `ccc init -f` to initialize here anyway."
+                f"You might want to run `{COMMAND} init` there instead.\n"
+                f"Use `{COMMAND} init -f` to initialize here anyway."
             )
             raise _typer.Exit(code=1)
 
     _create_project_settings(cwd)
 
     _typer.echo("You can edit the settings files to customize indexing behavior.")
-    _typer.echo("Run `ccc index` to build the index.")
+    _typer.echo(f"Run `{COMMAND} index` to build the index.")
 
 
 @app.command()
@@ -983,7 +992,7 @@ def reset(
 ) -> None:
     """Reset project databases and optionally remove settings."""
     project_root = require_project_root()
-    cocoindex_dir = project_root / ".cocoindex_code"
+    cocoindex_dir = project_root / SETTINGS_DIR_NAME
     db_dir = resolve_db_dir(project_root)
 
     db_files = [
@@ -1038,7 +1047,7 @@ def reset(
                 db_dir.rmdir()
             except OSError:
                 pass  # Not empty or doesn't exist
-        # Remove .cocoindex_code/ if empty
+        # Remove .cocoindex_doc/ if empty
         try:
             cocoindex_dir.rmdir()
         except OSError:
@@ -1051,7 +1060,7 @@ def reset(
         _typer.echo("Databases deleted.")
         if settings_file.exists():
             _typer.echo(
-                "Settings file still exists. Run `ccc reset --all` to remove it too,\n"
+                f"Settings file still exists. Run `{COMMAND} reset --all` to remove it too,\n"
                 "or edit it manually."
             )
 
@@ -1087,7 +1096,9 @@ def _print_doctor_result(result: DoctorCheckResult, *, verbose: bool = False) ->
                 _typer.echo(_click.style(f"    {line}", fg="bright_black"), err=True)
         else:
             _typer.echo(
-                _click.style("    Run `ccc doctor -v` for the full traceback.", fg="bright_black"),
+                _click.style(
+                    f"    Run `{COMMAND} doctor -v` for the full traceback.", fg="bright_black"
+                ),
                 err=True,
             )
 

@@ -17,6 +17,7 @@ from typer.testing import CliRunner
 
 from cocoindex_code import client
 from cocoindex_code._daemon_paths import LastExitMarker
+from cocoindex_code._identity import ENV_DAEMON_SUPERVISED, ENV_DIR, ENV_RUNTIME_DIR
 from cocoindex_code.cli import app
 from cocoindex_code.protocol import HandshakeResponse
 
@@ -33,18 +34,18 @@ def test_client_connect_refuses_when_no_daemon(
 
 
 def test_is_daemon_supervised_reads_env_var(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The supervised branch is controlled by COCOINDEX_CODE_DAEMON_SUPERVISED=1."""
-    monkeypatch.delenv("COCOINDEX_CODE_DAEMON_SUPERVISED", raising=False)
+    """The supervised branch is controlled by COCOINDEX_DOC_DAEMON_SUPERVISED=1."""
+    monkeypatch.delenv(ENV_DAEMON_SUPERVISED, raising=False)
     assert client._is_daemon_supervised() is False
 
-    monkeypatch.setenv("COCOINDEX_CODE_DAEMON_SUPERVISED", "1")
+    monkeypatch.setenv(ENV_DAEMON_SUPERVISED, "1")
     assert client._is_daemon_supervised() is True
 
     # Anything other than exact "1" is not supervised (avoid accidental truthy values).
-    monkeypatch.setenv("COCOINDEX_CODE_DAEMON_SUPERVISED", "true")
+    monkeypatch.setenv(ENV_DAEMON_SUPERVISED, "true")
     assert client._is_daemon_supervised() is False
 
-    monkeypatch.setenv("COCOINDEX_CODE_DAEMON_SUPERVISED", "0")
+    monkeypatch.setenv(ENV_DAEMON_SUPERVISED, "0")
     assert client._is_daemon_supervised() is False
 
 
@@ -59,7 +60,7 @@ def test_daemon_restart_leaves_the_start_to_the_supervisor(
 
     from cocoindex_code.cli import app
 
-    monkeypatch.setenv("COCOINDEX_CODE_DAEMON_SUPERVISED", "1")
+    monkeypatch.setenv(ENV_DAEMON_SUPERVISED, "1")
     calls: list[str] = []
 
     def no_start() -> subprocess.Popen[bytes]:
@@ -277,7 +278,7 @@ def test_stop_daemon_removes_only_the_stopped_daemons_socket(
     the stop was in progress (issue #288), even when the replacement's file
     reuses the dead socket's inode number (as ext4 does).
     """
-    monkeypatch.setenv("COCOINDEX_CODE_DIR", tempfile.mkdtemp(prefix="ccc_stop_"))
+    monkeypatch.setenv(ENV_DIR, tempfile.mkdtemp(prefix="ccc_stop_"))
     sock_path = client.daemon_socket_path()
     # AF_UNIX only exists on POSIX; the skipif above keeps Windows out, and the
     # ignore keeps mypy quiet on Windows runners.
@@ -333,7 +334,7 @@ def test_stop_daemon_returns_once_a_replacement_owns_the_pid_file(
     while the stopped daemon may still be cleaning up. The stop takes that as
     done instead of waiting for the file to go away, and leaves the file alone.
     """
-    monkeypatch.setenv("COCOINDEX_CODE_DIR", tempfile.mkdtemp(prefix="ccc_stop_"))
+    monkeypatch.setenv(ENV_DIR, tempfile.mkdtemp(prefix="ccc_stop_"))
     pid_path = client.daemon_pid_path()
     pid_path.write_text(str(_exited_pid()))
     replacement_pid = str(os.getpid())
@@ -357,7 +358,7 @@ def test_daemon_stop_reports_success_once_a_replacement_owns_the_pid_file(
 ) -> None:
     """`ccc daemon stop` waits for the PID file of the daemon it stopped, not
     for one that a replacement wrote meanwhile."""
-    monkeypatch.setenv("COCOINDEX_CODE_DIR", tempfile.mkdtemp(prefix="ccc_stop_"))
+    monkeypatch.setenv(ENV_DIR, tempfile.mkdtemp(prefix="ccc_stop_"))
     pid_path = client.daemon_pid_path()
     pid_path.write_text(str(_exited_pid()))
 
@@ -505,7 +506,7 @@ def test_last_exit_marker_round_trip(tmp_path: Path, monkeypatch: pytest.MonkeyP
         write_last_exit_marker,
     )
 
-    monkeypatch.setenv("COCOINDEX_CODE_RUNTIME_DIR", str(tmp_path))
+    monkeypatch.setenv(ENV_RUNTIME_DIR, str(tmp_path))
     assert read_last_exit_marker() is None
 
     write_last_exit_marker(pid=123, reason="stop_request")

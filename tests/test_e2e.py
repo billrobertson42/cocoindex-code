@@ -2,7 +2,7 @@
 
 Each test function represents a complete session: a series of CLI commands
 executed in order, verifying compound stateful effects.  Tests use a real
-daemon subprocess (via COCOINDEX_CODE_DIR env var) and the actual CLI
+daemon subprocess (via COCOINDEX_DOC_DIR env var) and the actual CLI
 commands through typer's CliRunner.
 """
 
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
@@ -19,6 +20,7 @@ from cocoindex.connectors import sqlite as coco_sqlite
 from conftest import make_test_user_settings
 from typer.testing import CliRunner
 
+from cocoindex_code._identity import COMMAND, ENV_DB_PATH_MAPPING, ENV_DIR, SETTINGS_DIR_NAME
 from cocoindex_code.cli import app
 from cocoindex_code.client import stop_daemon
 from cocoindex_code.settings import (
@@ -120,8 +122,8 @@ def e2e_project() -> Iterator[Path]:
     (lib_dir / "database.py").write_text(SAMPLE_DATABASE_PY)
     (project_dir / ".git").mkdir()
 
-    old_env = os.environ.get("COCOINDEX_CODE_DIR")
-    os.environ["COCOINDEX_CODE_DIR"] = str(base_dir)
+    old_env = os.environ.get(ENV_DIR)
+    os.environ[ENV_DIR] = str(base_dir)
     old_cwd = os.getcwd()
     os.chdir(project_dir)
 
@@ -138,9 +140,9 @@ def e2e_project() -> Iterator[Path]:
         stop_daemon()
         os.chdir(old_cwd)
         if old_env is None:
-            os.environ.pop("COCOINDEX_CODE_DIR", None)
+            os.environ.pop(ENV_DIR, None)
         else:
-            os.environ["COCOINDEX_CODE_DIR"] = old_env
+            os.environ[ENV_DIR] = old_env
 
 
 # ---------------------------------------------------------------------------
@@ -153,7 +155,7 @@ def test_session_happy_path(e2e_project: Path) -> None:
     # Init
     result = runner.invoke(app, ["init"], catch_exceptions=False)
     assert result.exit_code == 0, result.output
-    assert (e2e_project / ".cocoindex_code" / "settings.yml").exists()
+    assert (e2e_project / SETTINGS_DIR_NAME / "settings.yml").exists()
     assert "Created project settings" in result.output or "settings" in result.output
 
     # Init again — already initialized
@@ -239,11 +241,11 @@ def test_session_reset_databases(e2e_project: Path) -> None:
     assert "Databases deleted" in result.output
 
     # Settings should still exist
-    assert (e2e_project / ".cocoindex_code" / "settings.yml").exists()
+    assert (e2e_project / SETTINGS_DIR_NAME / "settings.yml").exists()
 
     # DB files should be gone
-    assert not (e2e_project / ".cocoindex_code" / "cocoindex.db").exists()
-    assert not (e2e_project / ".cocoindex_code" / "target_sqlite.db").exists()
+    assert not (e2e_project / SETTINGS_DIR_NAME / "cocoindex.db").exists()
+    assert not (e2e_project / SETTINGS_DIR_NAME / "target_sqlite.db").exists()
 
     # Re-index — project is still initialized, just databases gone. Same daemon, so
     # the reset must have released the project's LMDB env.
@@ -264,7 +266,7 @@ def test_session_reset_all(e2e_project: Path) -> None:
     # .gitignore should have the entry (project has .git dir)
     gitignore = e2e_project / ".gitignore"
     assert gitignore.is_file()
-    assert "/.cocoindex_code/" in gitignore.read_text()
+    assert f"/{SETTINGS_DIR_NAME}/" in gitignore.read_text()
 
     # Reset --all
     result = runner.invoke(app, ["reset", "--all", "-f"], catch_exceptions=False)
@@ -272,15 +274,15 @@ def test_session_reset_all(e2e_project: Path) -> None:
     assert "fully reset" in result.output
 
     # Settings should be gone
-    assert not (e2e_project / ".cocoindex_code" / "settings.yml").exists()
+    assert not (e2e_project / SETTINGS_DIR_NAME / "settings.yml").exists()
 
     # .gitignore entry should be removed
-    assert "/.cocoindex_code/" not in gitignore.read_text()
+    assert f"/{SETTINGS_DIR_NAME}/" not in gitignore.read_text()
 
     # Search should fail — not initialized
     result = runner.invoke(app, ["search", "fibonacci"])
     assert result.exit_code != 0
-    assert "ccc init" in result.output
+    assert f"{COMMAND} init" in result.output
 
 
 def test_session_reset_then_full_reinit(e2e_project: Path) -> None:
@@ -297,7 +299,7 @@ def test_session_reset_then_full_reinit(e2e_project: Path) -> None:
     # Re-init from scratch
     result = runner.invoke(app, ["init"], catch_exceptions=False)
     assert result.exit_code == 0
-    assert (e2e_project / ".cocoindex_code" / "settings.yml").exists()
+    assert (e2e_project / SETTINGS_DIR_NAME / "settings.yml").exists()
 
     # Re-index
     result = runner.invoke(app, ["index"], catch_exceptions=False)
@@ -324,7 +326,7 @@ def test_session_respects_gitignore(e2e_project: Path) -> None:
     result = runner.invoke(app, ["index"], catch_exceptions=False)
     assert result.exit_code == 0, result.output
 
-    db_path = e2e_project / ".cocoindex_code" / "target_sqlite.db"
+    db_path = e2e_project / SETTINGS_DIR_NAME / "target_sqlite.db"
     conn = coco_sqlite.connect(str(db_path), load_vec=True)
     try:
         with conn.readonly() as db:
@@ -396,7 +398,7 @@ def test_session_index_auto_initializes(e2e_project: Path) -> None:
     result = runner.invoke(app, ["index"], catch_exceptions=False)
     assert result.exit_code == 0, result.output
     assert "Created project settings" in result.output
-    assert (e2e_project / ".cocoindex_code" / "settings.yml").is_file()
+    assert (e2e_project / SETTINGS_DIR_NAME / "settings.yml").is_file()
 
     # The auto-initialized project is fully usable: search works.
     result = runner.invoke(app, ["search", "fibonacci"], catch_exceptions=False)
@@ -432,7 +434,7 @@ def test_session_search_and_status_report_daemon_errors(e2e_project: Path) -> No
     """`search` and `status` report a daemon-side failure the way `index` does:
     a message on stderr and exit code 1, not an unhandled exception."""
     # Settings the daemon cannot parse make it fail to load the project.
-    settings_dir = e2e_project / ".cocoindex_code"
+    settings_dir = e2e_project / SETTINGS_DIR_NAME
     settings_dir.mkdir()
     (settings_dir / "settings.yml").write_text("include_patterns: [unclosed\n")
 
@@ -491,11 +493,11 @@ def test_session_not_initialized_errors(e2e_project: Path) -> None:
 
     result = runner.invoke(app, ["search", "hello"])
     assert result.exit_code != 0
-    assert "ccc init" in result.output
+    assert f"{COMMAND} init" in result.output
 
     result = runner.invoke(app, ["status"])
     assert result.exit_code != 0
-    assert "ccc init" in result.output
+    assert f"{COMMAND} init" in result.output
 
     # Return to project dir so fixture cleanup works
     os.chdir(e2e_project)
@@ -605,8 +607,8 @@ def e2e_project_no_global_settings() -> Iterator[Path]:
     (project_dir / "main.py").write_text(SAMPLE_MAIN_PY)
     (project_dir / ".git").mkdir()
 
-    old_env = os.environ.get("COCOINDEX_CODE_DIR")
-    os.environ["COCOINDEX_CODE_DIR"] = str(base_dir)
+    old_env = os.environ.get(ENV_DIR)
+    os.environ[ENV_DIR] = str(base_dir)
     old_cwd = os.getcwd()
     os.chdir(project_dir)
 
@@ -619,9 +621,9 @@ def e2e_project_no_global_settings() -> Iterator[Path]:
         os.chdir(old_cwd)
         stop_daemon()
         if old_env is None:
-            os.environ.pop("COCOINDEX_CODE_DIR", None)
+            os.environ.pop(ENV_DIR, None)
         else:
-            os.environ["COCOINDEX_CODE_DIR"] = old_env
+            os.environ[ENV_DIR] = old_env
 
 
 @pytest.mark.usefixtures("e2e_project_no_global_settings")
@@ -632,7 +634,7 @@ def test_session_missing_global_settings_early_error() -> None:
     assert result.exit_code != 0, f"Expected failure but got: {result.output}"
     assert "Global settings not found" in result.output
     assert "global_settings.yml" in result.output
-    assert "ccc init" in result.output
+    assert f"{COMMAND} init" in result.output
 
 
 @pytest.mark.usefixtures("e2e_project_no_global_settings")
@@ -686,7 +688,7 @@ def _fake_doctor_ok(
 
 @pytest.fixture()
 def e2e_fresh_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
-    """Fresh COCOINDEX_CODE_DIR with NO global settings and NO project settings.
+    """Fresh COCOINDEX_DOC_DIR with NO global settings and NO project settings.
 
     Distinct from ``e2e_project`` (which pre-writes global settings): tests
     that exercise the interactive init flow need a genuinely empty state.
@@ -699,8 +701,8 @@ def e2e_fresh_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     (project_dir / "main.py").write_text(SAMPLE_MAIN_PY)
     (project_dir / ".git").mkdir()
 
-    old_env = os.environ.get("COCOINDEX_CODE_DIR")
-    os.environ["COCOINDEX_CODE_DIR"] = str(base_dir)
+    old_env = os.environ.get(ENV_DIR)
+    os.environ[ENV_DIR] = str(base_dir)
     old_cwd = os.getcwd()
     os.chdir(project_dir)
 
@@ -712,9 +714,9 @@ def e2e_fresh_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
         os.chdir(old_cwd)
         stop_daemon()
         if old_env is None:
-            os.environ.pop("COCOINDEX_CODE_DIR", None)
+            os.environ.pop(ENV_DIR, None)
         else:
-            os.environ["COCOINDEX_CODE_DIR"] = old_env
+            os.environ[ENV_DIR] = old_env
 
 
 def test_resolve_embedding_choice_flag_wins() -> None:
@@ -796,6 +798,7 @@ def test_init_non_tty_slim_install_no_flag_errors(
     combined = result.output + result.stderr if result.stderr else result.output
     assert "--litellm-model" in combined
     assert "embeddings-local" in combined
+    assert "pip install" not in combined
     assert not user_settings_path().is_file()
 
 
@@ -852,12 +855,12 @@ def test_init_model_test_failure_is_non_fatal(
     combined = result.output + (result.stderr or "")
     assert "[FAIL]" in combined
     assert "AuthenticationError" in combined
-    assert "ccc doctor" in combined
+    assert f"{COMMAND} doctor" in combined
     assert "envs:" in combined
 
     # Settings file was written (not rolled back) and project was initialized.
     assert user_settings_path().is_file()
-    assert (e2e_fresh_env / ".cocoindex_code" / "settings.yml").exists()
+    assert (e2e_fresh_env / SETTINGS_DIR_NAME / "settings.yml").exists()
 
 
 def test_init_rejects_litellm_model_when_settings_exist(e2e_project: Path) -> None:
@@ -914,15 +917,30 @@ async def test_daemon_check_model_maps_failure_to_doctor_result() -> None:
 
 
 def test_dockerfile_install_line_uses_full_extra() -> None:
-    """Dockerfile should install via `cocoindex-code[full]` (not the old
-    `[default]` alias) and should not hard-pin sentence-transformers.
+    """The Dockerfile installs the fork from the build context, with the `[full]`
+    extra for the full variant (not the old `[default]` alias), never a
+    `cocoindex-code`/`cocoindex-doc` package from PyPI, and does not hard-pin
+    sentence-transformers. Its runtime variables use the fork's names.
+
+    Modified in this fork: the fork is not on PyPI.
     """
     repo_root = Path(__file__).resolve().parent.parent
     content = (repo_root / "docker" / "Dockerfile").read_text()
-    assert "cocoindex-code[full]" in content
-    assert "cocoindex-code[default]" not in content
+    assert 'CCC_INSTALL_SPEC="/ccc-src[full]"' in content
+    assert 'CCC_INSTALL_SPEC="/ccc-src"' in content
+    assert re.search(r'"cocoindex-(code|doc)(\[\w+\])?"', content) is None
+    assert "[default]" not in content
     assert "sentence-transformers>=" not in content
     assert "sentence-transformers==" not in content
+    env = {
+        "COCOINDEX_DOC_DIR": "/workspace/.cocoindex_doc",
+        "COCOINDEX_DOC_RUNTIME_DIR": "/var/run/cocoindex_doc",
+        "COCOINDEX_DOC_DB_PATH_MAPPING": "/workspace=/var/cocoindex/db",
+        "COCOINDEX_DOC_DAEMON_SUPERVISED": "1",
+    }
+    for key, value in env.items():
+        assert re.search(rf"\b{key}={re.escape(value)}(\s|$)", content), key
+    assert "COCOINDEX_CODE_" not in content
 
 
 # ---------------------------------------------------------------------------
@@ -932,7 +950,7 @@ def test_dockerfile_install_line_uses_full_extra() -> None:
 
 @pytest.fixture()
 def e2e_project_with_db_mapping() -> Iterator[tuple[Path, Path]]:
-    """Set up a project with COCOINDEX_CODE_DB_PATH_MAPPING pointing to a separate db dir.
+    """Set up a project with COCOINDEX_DOC_DB_PATH_MAPPING pointing to a separate db dir.
 
     Yields (project_dir, db_base_dir).
     """
@@ -945,12 +963,10 @@ def e2e_project_with_db_mapping() -> Iterator[tuple[Path, Path]]:
     (project_dir / "main.py").write_text(SAMPLE_MAIN_PY)
     (project_dir / ".git").mkdir()
 
-    old_env = {
-        k: os.environ.get(k) for k in ("COCOINDEX_CODE_DIR", "COCOINDEX_CODE_DB_PATH_MAPPING")
-    }
-    os.environ["COCOINDEX_CODE_DIR"] = str(base_dir)
+    old_env = {k: os.environ.get(k) for k in (ENV_DIR, ENV_DB_PATH_MAPPING)}
+    os.environ[ENV_DIR] = str(base_dir)
     workspace = str(base_dir / "workspace")
-    os.environ["COCOINDEX_CODE_DB_PATH_MAPPING"] = f"{workspace}={db_base_dir}"
+    os.environ[ENV_DB_PATH_MAPPING] = f"{workspace}={db_base_dir}"
     _reset_db_path_mapping_cache()
     old_cwd = os.getcwd()
     os.chdir(project_dir)
@@ -982,7 +998,7 @@ def test_session_db_path_mapping(
     assert result.exit_code == 0, result.output
 
     # Settings should be in the project dir, NOT the mapped dir
-    assert (project_dir / ".cocoindex_code" / "settings.yml").exists()
+    assert (project_dir / SETTINGS_DIR_NAME / "settings.yml").exists()
 
     # Index
     result = runner.invoke(app, ["index"], catch_exceptions=False)
@@ -990,8 +1006,8 @@ def test_session_db_path_mapping(
 
     # Databases should be in the mapped directory
     assert (mapped_db_dir / "target_sqlite.db").exists()
-    # Databases should NOT be in the project's .cocoindex_code dir
-    assert not (project_dir / ".cocoindex_code" / "target_sqlite.db").exists()
+    # Databases should NOT be in the project's .cocoindex_doc dir
+    assert not (project_dir / SETTINGS_DIR_NAME / "target_sqlite.db").exists()
 
     # Search should work
     result = runner.invoke(app, ["search", "fibonacci"], catch_exceptions=False)
@@ -1003,7 +1019,7 @@ def test_session_db_path_mapping(
     assert result.exit_code == 0
     assert not (mapped_db_dir / "target_sqlite.db").exists()
     # Settings still in place
-    assert (project_dir / ".cocoindex_code" / "settings.yml").exists()
+    assert (project_dir / SETTINGS_DIR_NAME / "settings.yml").exists()
 
 
 # ---------------------------------------------------------------------------
@@ -1017,7 +1033,7 @@ class TestCodebaseRootDiscovery:
     def test_prefers_cocoindex_code_over_git(self, tmp_path: Path) -> None:
         parent = tmp_path / "project"
         parent.mkdir()
-        (parent / ".cocoindex_code").mkdir()
+        (parent / SETTINGS_DIR_NAME).mkdir()
         (parent / ".git").mkdir()
         subdir = parent / "src" / "lib"
         subdir.mkdir(parents=True)

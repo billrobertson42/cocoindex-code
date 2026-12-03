@@ -1,7 +1,7 @@
 {
   "mcpServers": {
-    "cocoindex-code": {
-      "command": "ccc",
+    "cocoindex-doc": {
+      "command": "ccd",
       "args": ["mcp"]
     }
   }

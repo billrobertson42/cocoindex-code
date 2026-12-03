@@ -7,6 +7,8 @@ Supports two modes:
    auto-creates settings from env vars and delegates to the daemon.
 """
 
+# Modified in this fork: names come from _identity.py.
+
 from __future__ import annotations
 
 import asyncio
@@ -17,6 +19,14 @@ from pathlib import Path
 from mcp.server.mcpserver import MCPServer
 from pydantic import BaseModel, Field
 
+from ._identity import (
+    APP_NAME,
+    ENV_DEVICE,
+    ENV_EMBEDDING_MODEL,
+    ENV_EXCLUDED_PATTERNS,
+    ENV_EXTRA_EXTENSIONS,
+    ENV_ROOT_PATH,
+)
 from ._version import __version__
 from .settings import DaemonSettings, load_user_settings, user_settings_root_note
 
@@ -68,7 +78,7 @@ def _with_note(message: str | None, note: str | None) -> str | None:
 
 def create_mcp_server(project_root: str) -> MCPServer:
     """Create a lightweight MCP server that delegates to the daemon."""
-    mcp = MCPServer("cocoindex-code", instructions=_MCP_INSTRUCTIONS, version=__version__)
+    mcp = MCPServer(APP_NAME, instructions=_MCP_INSTRUCTIONS, version=__version__)
 
     @mcp.tool(
         name="search",
@@ -223,7 +233,7 @@ mcp: MCPServer | None = None
 
 
 def _convert_embedding_model(env_model: str) -> tuple[str, str]:
-    """Convert old COCOINDEX_CODE_EMBEDDING_MODEL to (provider, model)."""
+    """Convert old COCOINDEX_DOC_EMBEDDING_MODEL to (provider, model)."""
     sbert_prefix = "sbert/"
     if env_model.startswith(sbert_prefix):
         return "sentence-transformers", env_model[len(sbert_prefix) :]
@@ -253,7 +263,7 @@ def main() -> None:
     )
 
     parser = argparse.ArgumentParser(
-        prog="cocoindex-code",
+        prog=APP_NAME,
         description="MCP server for codebase indexing and querying.",
     )
     subparsers = parser.add_subparsers(dest="command")
@@ -268,7 +278,7 @@ def main() -> None:
 
     if project_root is None:
         # Try env var
-        env_root = os.environ.get("COCOINDEX_CODE_ROOT_PATH")
+        env_root = os.environ.get(ENV_ROOT_PATH)
         if env_root:
             project_root = Path(env_root).resolve()
             root_from_env = True
@@ -280,18 +290,18 @@ def main() -> None:
     # --- Auto-create project settings if needed ---
     proj_settings_file = project_settings_path(project_root)
     if not proj_settings_file.is_file():
-        # COCOINDEX_CODE_ROOT_PATH is a deliberate choice, like `ccc init`: only a
+        # COCOINDEX_DOC_ROOT_PATH is a deliberate choice, like `ccd init`: only a
         # root found by discovery is refused.
         refusal = None if root_from_env else auto_init_refusal(project_root)
         if refusal is not None:
             sys.exit(
                 f"Error: {refusal} To serve a project from here, set"
-                " COCOINDEX_CODE_ROOT_PATH to its directory."
+                f" {ENV_ROOT_PATH} to its directory."
             )
         ps = default_project_settings()
 
-        # Migrate COCOINDEX_CODE_EXCLUDED_PATTERNS
-        raw_excluded = os.environ.get("COCOINDEX_CODE_EXCLUDED_PATTERNS", "").strip()
+        # Migrate COCOINDEX_DOC_EXCLUDED_PATTERNS
+        raw_excluded = os.environ.get(ENV_EXCLUDED_PATTERNS, "").strip()
         if raw_excluded:
             try:
                 extra_excluded = json.loads(raw_excluded)
@@ -302,8 +312,8 @@ def main() -> None:
             except json.JSONDecodeError:
                 pass
 
-        # Migrate COCOINDEX_CODE_EXTRA_EXTENSIONS
-        raw_extra = os.environ.get("COCOINDEX_CODE_EXTRA_EXTENSIONS", "")
+        # Migrate COCOINDEX_DOC_EXTRA_EXTENSIONS
+        raw_extra = os.environ.get(ENV_EXTRA_EXTENSIONS, "")
         for token in raw_extra.split(","):
             token = token.strip()
             if not token:
@@ -325,14 +335,14 @@ def main() -> None:
     if not user_file.is_file():
         us = default_user_settings()
 
-        # Migrate COCOINDEX_CODE_EMBEDDING_MODEL
-        env_model = os.environ.get("COCOINDEX_CODE_EMBEDDING_MODEL", "")
+        # Migrate COCOINDEX_DOC_EMBEDDING_MODEL
+        env_model = os.environ.get(ENV_EMBEDDING_MODEL, "")
         if env_model:
             provider, model = _convert_embedding_model(env_model)
             us.embedding = EmbeddingSettings(provider=provider, model=model)
 
-        # Migrate COCOINDEX_CODE_DEVICE
-        env_device = os.environ.get("COCOINDEX_CODE_DEVICE")
+        # Migrate COCOINDEX_DOC_DEVICE
+        env_device = os.environ.get(ENV_DEVICE)
         if env_device:
             us.embedding.device = env_device
 

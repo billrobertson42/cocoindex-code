@@ -10,6 +10,15 @@ from pathlib import Path
 
 import pytest
 
+from cocoindex_code._identity import (
+    COMMAND,
+    ENV_DB_PATH_MAPPING,
+    ENV_DIR,
+    ENV_HOST_PATH_MAPPING,
+    ENV_RUNTIME_DIR,
+    SETTINGS_DIR_NAME,
+)
+
 # _resolve_chunker_registry is private to daemon.py (single call site), but its
 # error paths (bad format, non-callable) are not exercised by integration tests.
 from cocoindex_code.daemon import _resolve_chunker_registry
@@ -47,11 +56,11 @@ def _patch_user_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Redirect user_settings_dir() to a temp directory."""
     monkeypatch.setattr(
         "cocoindex_code.settings.user_settings_dir",
-        lambda: tmp_path / ".cocoindex_code",
+        lambda: tmp_path / SETTINGS_DIR_NAME,
     )
     monkeypatch.setattr(
         "cocoindex_code.settings.user_settings_path",
-        lambda: tmp_path / ".cocoindex_code" / "global_settings.yml",
+        lambda: tmp_path / SETTINGS_DIR_NAME / "global_settings.yml",
     )
 
 
@@ -171,7 +180,7 @@ def test_load_user_settings_missing_file_raises() -> None:
 
 @pytest.mark.usefixtures("_patch_user_dir")
 def test_load_user_settings_empty_file_raises(tmp_path: Path) -> None:
-    path = tmp_path / ".cocoindex_code" / "global_settings.yml"
+    path = tmp_path / SETTINGS_DIR_NAME / "global_settings.yml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("{}\n")
     with pytest.raises(ValueError):
@@ -180,7 +189,7 @@ def test_load_user_settings_empty_file_raises(tmp_path: Path) -> None:
 
 @pytest.mark.usefixtures("_patch_user_dir")
 def test_load_user_settings_missing_model_raises(tmp_path: Path) -> None:
-    path = tmp_path / ".cocoindex_code" / "global_settings.yml"
+    path = tmp_path / SETTINGS_DIR_NAME / "global_settings.yml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("embedding:\n  provider: litellm\n")
     with pytest.raises(ValueError):
@@ -215,8 +224,8 @@ def test_load_project_settings_missing_file_raises(tmp_path: Path) -> None:
 
 def test_find_project_root_from_subdirectory(tmp_path: Path) -> None:
     project = tmp_path / "project"
-    (project / ".cocoindex_code").mkdir(parents=True)
-    (project / ".cocoindex_code" / "settings.yml").write_text("include_patterns: []")
+    (project / SETTINGS_DIR_NAME).mkdir(parents=True)
+    (project / SETTINGS_DIR_NAME / "settings.yml").write_text("include_patterns: []")
     subdir = project / "src" / "lib"
     subdir.mkdir(parents=True)
     assert find_project_root(subdir) == project
@@ -224,8 +233,8 @@ def test_find_project_root_from_subdirectory(tmp_path: Path) -> None:
 
 def test_find_project_root_from_project_root(tmp_path: Path) -> None:
     project = tmp_path / "project"
-    (project / ".cocoindex_code").mkdir(parents=True)
-    (project / ".cocoindex_code" / "settings.yml").write_text("include_patterns: []")
+    (project / SETTINGS_DIR_NAME).mkdir(parents=True)
+    (project / SETTINGS_DIR_NAME / "settings.yml").write_text("include_patterns: []")
     assert find_project_root(project) == project
 
 
@@ -238,23 +247,23 @@ def test_find_project_root_returns_none_when_not_initialized(tmp_path: Path) -> 
 def test_is_user_settings_root_follows_ccc_dir(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """``$HOME`` by default; the parent of ``COCOINDEX_CODE_DIR`` only when that dir
-    is named ``.cocoindex_code`` (the Docker layout); otherwise no directory."""
+    """``$HOME`` by default; the parent of ``COCOINDEX_DOC_DIR`` only when that dir
+    is named ``.cocoindex_doc`` (the Docker layout); otherwise no directory."""
     home = tmp_path / "home"
     x = tmp_path / "x"
     home.mkdir()
     x.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
-    monkeypatch.delenv("COCOINDEX_CODE_DIR", raising=False)
+    monkeypatch.delenv(ENV_DIR, raising=False)
     assert is_user_settings_root(home)
     assert not is_user_settings_root(x)
 
-    monkeypatch.setenv("COCOINDEX_CODE_DIR", str(x / ".cocoindex_code"))
+    monkeypatch.setenv(ENV_DIR, str(x / SETTINGS_DIR_NAME))
     assert is_user_settings_root(x)
     assert not is_user_settings_root(home)
 
-    monkeypatch.setenv("COCOINDEX_CODE_DIR", str(x / "ccc"))
+    monkeypatch.setenv(ENV_DIR, str(x / "ccc"))
     assert not is_user_settings_root(x)
     assert not is_user_settings_root(home)
 
@@ -263,7 +272,7 @@ def test_is_user_settings_root_through_symlinked_home(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     real = tmp_path / "real_home"
-    (real / ".cocoindex_code").mkdir(parents=True)
+    (real / SETTINGS_DIR_NAME).mkdir(parents=True)
     link = tmp_path / "home"
     try:
         link.symlink_to(real, target_is_directory=True)
@@ -271,7 +280,7 @@ def test_is_user_settings_root_through_symlinked_home(
         pytest.skip("symlinks unavailable")
     monkeypatch.setenv("HOME", str(link))
     monkeypatch.setenv("USERPROFILE", str(link))
-    monkeypatch.delenv("COCOINDEX_CODE_DIR", raising=False)
+    monkeypatch.delenv(ENV_DIR, raising=False)
     assert is_user_settings_root(real)
     assert is_user_settings_root(link)
 
@@ -287,7 +296,7 @@ def test_find_parent_with_marker_finds_git(tmp_path: Path) -> None:
 def test_find_parent_with_marker_prefers_cocoindex_code(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    (repo / ".cocoindex_code").mkdir(parents=True)
+    (repo / SETTINGS_DIR_NAME).mkdir(parents=True)
     subdir = repo / "src"
     subdir.mkdir()
     assert find_parent_with_marker(subdir) == repo
@@ -313,7 +322,7 @@ def test_user_settings_litellm_round_trip() -> None:
 
 @pytest.mark.usefixtures("_patch_user_dir")
 def test_load_user_settings_with_min_interval_ms(tmp_path: Path) -> None:
-    path = tmp_path / ".cocoindex_code" / "global_settings.yml"
+    path = tmp_path / SETTINGS_DIR_NAME / "global_settings.yml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         "embedding:\n  provider: litellm\n  model: text-embedding-3-small\n  min_interval_ms: 300\n"
@@ -336,38 +345,38 @@ def test_project_settings_with_language_overrides(tmp_path: Path) -> None:
 
 
 class TestResolveDbDir:
-    """Tests for COCOINDEX_CODE_DB_PATH_MAPPING and resolve_db_dir()."""
+    """Tests for COCOINDEX_DOC_DB_PATH_MAPPING and resolve_db_dir()."""
 
     @pytest.fixture(autouse=True)
     def _clear_cache(self, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         """Reset cached mapping before each test."""
         _reset_db_path_mapping_cache()
-        monkeypatch.delenv("COCOINDEX_CODE_DB_PATH_MAPPING", raising=False)
+        monkeypatch.delenv(ENV_DB_PATH_MAPPING, raising=False)
         yield
         _reset_db_path_mapping_cache()
 
     def test_no_mapping(self, tmp_path: Path) -> None:
         project = tmp_path / "myproject"
-        assert resolve_db_dir(project) == project / ".cocoindex_code"
+        assert resolve_db_dir(project) == project / SETTINGS_DIR_NAME
 
     def test_single_mapping_match(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         src = tmp_path / "workspace"
         dst = tmp_path / "db-files"
-        monkeypatch.setenv("COCOINDEX_CODE_DB_PATH_MAPPING", f"{src}={dst}")
+        monkeypatch.setenv(ENV_DB_PATH_MAPPING, f"{src}={dst}")
         assert resolve_db_dir(src / "myproject") == dst / "myproject"
 
     def test_exact_root_match(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         src = tmp_path / "workspace"
         dst = tmp_path / "db-files"
-        monkeypatch.setenv("COCOINDEX_CODE_DB_PATH_MAPPING", f"{src}={dst}")
+        monkeypatch.setenv(ENV_DB_PATH_MAPPING, f"{src}={dst}")
         assert resolve_db_dir(src) == dst
 
     def test_no_match_falls_back(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         src = tmp_path / "workspace"
         dst = tmp_path / "db-files"
         other = tmp_path / "other" / "myproject"
-        monkeypatch.setenv("COCOINDEX_CODE_DB_PATH_MAPPING", f"{src}={dst}")
-        assert resolve_db_dir(other) == other / ".cocoindex_code"
+        monkeypatch.setenv(ENV_DB_PATH_MAPPING, f"{src}={dst}")
+        assert resolve_db_dir(other) == other / SETTINGS_DIR_NAME
 
     def test_multiple_mappings_first_wins(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -375,7 +384,7 @@ class TestResolveDbDir:
         src = tmp_path / "workspace"
         dst1 = tmp_path / "db1"
         dst2 = tmp_path / "db2"
-        monkeypatch.setenv("COCOINDEX_CODE_DB_PATH_MAPPING", f"{src}={dst1},{src / 'sub'}={dst2}")
+        monkeypatch.setenv(ENV_DB_PATH_MAPPING, f"{src}={dst1},{src / 'sub'}={dst2}")
         assert resolve_db_dir(src / "sub" / "proj") == dst1 / "sub" / "proj"
 
     def test_multiple_mappings_second_matches(
@@ -385,7 +394,7 @@ class TestResolveDbDir:
         src2 = tmp_path / "other"
         dst1 = tmp_path / "db1"
         dst2 = tmp_path / "db2"
-        monkeypatch.setenv("COCOINDEX_CODE_DB_PATH_MAPPING", f"{src1}={dst1},{src2}={dst2}")
+        monkeypatch.setenv(ENV_DB_PATH_MAPPING, f"{src1}={dst1},{src2}={dst2}")
         assert resolve_db_dir(src2 / "proj") == dst2 / "proj"
 
     def test_no_partial_component_match(
@@ -394,17 +403,17 @@ class TestResolveDbDir:
         src = tmp_path / "workspace"
         dst = tmp_path / "db-files"
         other = tmp_path / "workspace2" / "proj"
-        monkeypatch.setenv("COCOINDEX_CODE_DB_PATH_MAPPING", f"{src}={dst}")
-        assert resolve_db_dir(other) == other / ".cocoindex_code"
+        monkeypatch.setenv(ENV_DB_PATH_MAPPING, f"{src}={dst}")
+        assert resolve_db_dir(other) == other / SETTINGS_DIR_NAME
 
     def test_rejects_relative_source(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("COCOINDEX_CODE_DB_PATH_MAPPING", "relative/path=/db-files")
+        monkeypatch.setenv(ENV_DB_PATH_MAPPING, "relative/path=/db-files")
         with pytest.raises(ValueError, match="source path must be absolute"):
             resolve_db_dir(Path("/anything"))
 
     def test_rejects_relative_target(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         src = tmp_path / "workspace"
-        monkeypatch.setenv("COCOINDEX_CODE_DB_PATH_MAPPING", f"{src}=relative/path")
+        monkeypatch.setenv(ENV_DB_PATH_MAPPING, f"{src}=relative/path")
         with pytest.raises(ValueError, match="target path must be absolute"):
             resolve_db_dir(tmp_path / "anything")
 
@@ -413,13 +422,13 @@ class TestResolveDbDir:
         src2 = tmp_path / "other"
         dst1 = tmp_path / "db-files"
         dst2 = tmp_path / "db2"
-        monkeypatch.setenv("COCOINDEX_CODE_DB_PATH_MAPPING", f"{src1}={dst1},,{src2}={dst2},")
+        monkeypatch.setenv(ENV_DB_PATH_MAPPING, f"{src1}={dst1},,{src2}={dst2},")
         assert resolve_db_dir(src2 / "proj") == dst2 / "proj"
 
     def test_nested_project(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         src = tmp_path / "workspace"
         dst = tmp_path / "db-files"
-        monkeypatch.setenv("COCOINDEX_CODE_DB_PATH_MAPPING", f"{src}={dst}")
+        monkeypatch.setenv(ENV_DB_PATH_MAPPING, f"{src}={dst}")
         assert resolve_db_dir(src / "org" / "repo" / "subdir") == dst / "org" / "repo" / "subdir"
 
 
@@ -460,7 +469,7 @@ def test_save_initial_user_settings_round_trip() -> None:
     content = path.read_text()
 
     # Hint comment, MPS allocator defaults, and env-var examples.
-    assert "ccc doctor" in content
+    assert f"{COMMAND} doctor" in content
     assert "# mps_low_watermark_ratio: 0.4" in content
     assert "# mps_high_watermark_ratio: 0.5" in content
     assert "CocoIndex's GPU subprocess" in content
@@ -494,7 +503,7 @@ def test_save_initial_user_settings_model_with_colon() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Host path mapping (COCOINDEX_CODE_HOST_PATH_MAPPING)
+# Host path mapping (COCOINDEX_DOC_HOST_PATH_MAPPING)
 # ---------------------------------------------------------------------------
 
 
@@ -504,7 +513,7 @@ class TestHostPathMapping:
     @pytest.fixture(autouse=True)
     def _clear_cache(self, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         _reset_host_path_mapping_cache()
-        monkeypatch.delenv("COCOINDEX_CODE_HOST_PATH_MAPPING", raising=False)
+        monkeypatch.delenv(ENV_HOST_PATH_MAPPING, raising=False)
         yield
         _reset_host_path_mapping_cache()
 
@@ -513,7 +522,7 @@ class TestHostPathMapping:
         host = tmp_path / "alice"
         container.mkdir()
         host.mkdir()
-        monkeypatch.setenv("COCOINDEX_CODE_HOST_PATH_MAPPING", f"{container}={host}")
+        monkeypatch.setenv(ENV_HOST_PATH_MAPPING, f"{container}={host}")
         assert format_path_for_display(container / "proj" / "app.py") == str(
             host / "proj" / "app.py"
         )
@@ -523,7 +532,7 @@ class TestHostPathMapping:
         host = tmp_path / "alice"
         container.mkdir()
         host.mkdir()
-        monkeypatch.setenv("COCOINDEX_CODE_HOST_PATH_MAPPING", f"{container}={host}")
+        monkeypatch.setenv(ENV_HOST_PATH_MAPPING, f"{container}={host}")
         assert normalize_input_path(host / "proj") == str(container / "proj")
 
     def test_unmatched_absolute_passes_through(
@@ -533,7 +542,7 @@ class TestHostPathMapping:
         host = tmp_path / "alice"
         container.mkdir()
         host.mkdir()
-        monkeypatch.setenv("COCOINDEX_CODE_HOST_PATH_MAPPING", f"{container}={host}")
+        monkeypatch.setenv(ENV_HOST_PATH_MAPPING, f"{container}={host}")
         unrelated = "/etc/hosts"
         assert format_path_for_display(unrelated) == unrelated
         assert normalize_input_path(unrelated) == unrelated
@@ -543,7 +552,7 @@ class TestHostPathMapping:
         host = tmp_path / "alice"
         container.mkdir()
         host.mkdir()
-        monkeypatch.setenv("COCOINDEX_CODE_HOST_PATH_MAPPING", f"{container}={host}")
+        monkeypatch.setenv(ENV_HOST_PATH_MAPPING, f"{container}={host}")
         assert format_path_for_display("src/app.py") == "src/app.py"
         assert normalize_input_path("src/app.py") == "src/app.py"
 
@@ -557,7 +566,7 @@ class TestHostPathMapping:
         host_ws.mkdir()
         host_shared.mkdir()
         monkeypatch.setenv(
-            "COCOINDEX_CODE_HOST_PATH_MAPPING",
+            ENV_HOST_PATH_MAPPING,
             f"{ws}={host_ws},{shared}={host_shared}",
         )
         # Path under shared — first mapping wins, not the more-specific one.
@@ -572,7 +581,7 @@ class TestHostPathMapping:
         assert get_host_path_mappings() == []
 
     def test_invalid_env_raises(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("COCOINDEX_CODE_HOST_PATH_MAPPING", "relative=/abs")
+        monkeypatch.setenv(ENV_HOST_PATH_MAPPING, "relative=/abs")
         with pytest.raises(ValueError, match="source path must be absolute"):
             get_host_path_mappings()
 
@@ -584,7 +593,7 @@ class TestHostPathMapping:
 
 @pytest.mark.usefixtures("_patch_user_dir")
 def test_daemon_settings_absent_section_uses_default(tmp_path: Path) -> None:
-    path = tmp_path / ".cocoindex_code" / "global_settings.yml"
+    path = tmp_path / SETTINGS_DIR_NAME / "global_settings.yml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("embedding:\n  provider: litellm\n  model: m\n")
     loaded = load_user_settings()
@@ -594,7 +603,7 @@ def test_daemon_settings_absent_section_uses_default(tmp_path: Path) -> None:
 
 @pytest.mark.usefixtures("_patch_user_dir")
 def test_daemon_settings_parses_idle_timeout(tmp_path: Path) -> None:
-    path = tmp_path / ".cocoindex_code" / "global_settings.yml"
+    path = tmp_path / SETTINGS_DIR_NAME / "global_settings.yml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         "embedding:\n  provider: litellm\n  model: m\ndaemon:\n  idle_timeout_minutes: 30\n"
@@ -605,7 +614,7 @@ def test_daemon_settings_parses_idle_timeout(tmp_path: Path) -> None:
 
 @pytest.mark.usefixtures("_patch_user_dir")
 def test_daemon_settings_can_disable_mcp_keep_alive(tmp_path: Path) -> None:
-    path = tmp_path / ".cocoindex_code" / "global_settings.yml"
+    path = tmp_path / SETTINGS_DIR_NAME / "global_settings.yml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         "embedding:\n  provider: litellm\n  model: m\ndaemon:\n  keep_alive_with_mcp: false\n"
@@ -627,7 +636,7 @@ def test_daemon_settings_rejects_non_boolean_mcp_keep_alive(value: object) -> No
 
 @pytest.mark.usefixtures("_patch_user_dir")
 def test_daemon_settings_explicit_zero_means_never(tmp_path: Path) -> None:
-    path = tmp_path / ".cocoindex_code" / "global_settings.yml"
+    path = tmp_path / SETTINGS_DIR_NAME / "global_settings.yml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         "embedding:\n  provider: litellm\n  model: m\ndaemon:\n  idle_timeout_minutes: 0\n"
@@ -663,22 +672,22 @@ def test_daemon_settings_default_omitted_from_yaml() -> None:
 
 
 def test_find_parent_with_marker_skips_global_only(tmp_path: Path) -> None:
-    """A workspace-root ``.cocoindex_code/`` holding only ``global_settings.yml``
+    """A workspace-root ``.cocoindex_doc/`` holding only ``global_settings.yml``
     should NOT trigger the parent-marker check (it's not a project).
     """
     ws = tmp_path / "ws"
-    (ws / ".cocoindex_code").mkdir(parents=True)
-    (ws / ".cocoindex_code" / "global_settings.yml").write_text("embedding: {model: x}\n")
+    (ws / SETTINGS_DIR_NAME).mkdir(parents=True)
+    (ws / SETTINGS_DIR_NAME / "global_settings.yml").write_text("embedding: {model: x}\n")
     subdir = ws / "myproject"
     subdir.mkdir()
     assert find_parent_with_marker(subdir) is None
 
 
 def test_find_parent_with_marker_detects_project_settings(tmp_path: Path) -> None:
-    """``.cocoindex_code/settings.yml`` at a parent is a real project marker."""
+    """``.cocoindex_doc/settings.yml`` at a parent is a real project marker."""
     repo = tmp_path / "repo"
-    (repo / ".cocoindex_code").mkdir(parents=True)
-    (repo / ".cocoindex_code" / "settings.yml").write_text("include_patterns: []\n")
+    (repo / SETTINGS_DIR_NAME).mkdir(parents=True)
+    (repo / SETTINGS_DIR_NAME / "settings.yml").write_text("include_patterns: []\n")
     subdir = repo / "src"
     subdir.mkdir()
     assert find_parent_with_marker(subdir) == repo
@@ -693,19 +702,19 @@ def test_daemon_runtime_dir_uses_env_var(tmp_path: Path, monkeypatch: pytest.Mon
     from cocoindex_code._daemon_paths import daemon_runtime_dir
 
     target = tmp_path / "runtime"
-    monkeypatch.setenv("COCOINDEX_CODE_RUNTIME_DIR", str(target))
+    monkeypatch.setenv(ENV_RUNTIME_DIR, str(target))
     assert daemon_runtime_dir() == target
 
 
 def test_daemon_runtime_dir_falls_back_to_user_settings_dir(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """When COCOINDEX_CODE_RUNTIME_DIR is unset, falls back to user_settings_dir()."""
+    """When COCOINDEX_DOC_RUNTIME_DIR is unset, falls back to user_settings_dir()."""
     from cocoindex_code._daemon_paths import daemon_runtime_dir
 
     settings_dir = tmp_path / "settings"
-    monkeypatch.delenv("COCOINDEX_CODE_RUNTIME_DIR", raising=False)
-    monkeypatch.setenv("COCOINDEX_CODE_DIR", str(settings_dir))
+    monkeypatch.delenv(ENV_RUNTIME_DIR, raising=False)
+    monkeypatch.setenv(ENV_DIR, str(settings_dir))
     assert daemon_runtime_dir() == settings_dir
 
 
@@ -725,7 +734,7 @@ def test_daemon_socket_path_uses_runtime_dir_when_short(monkeypatch: pytest.Monk
 
     short_dir = tempfile.mkdtemp(prefix="ccc", dir=tempfile.gettempdir())
     try:
-        monkeypatch.setenv("COCOINDEX_CODE_RUNTIME_DIR", short_dir)
+        monkeypatch.setenv(ENV_RUNTIME_DIR, short_dir)
         assert daemon_socket_path() == str(Path(short_dir) / "daemon.sock")
     finally:
         shutil.rmtree(short_dir, ignore_errors=True)
@@ -744,7 +753,7 @@ def test_daemon_socket_path_falls_back_when_over_sun_path_limit(
     from cocoindex_code._daemon_paths import _SUN_PATH_MAX, daemon_socket_path
 
     deep = tmp_path / ("d" * 80) / ("e" * 80)
-    monkeypatch.setenv("COCOINDEX_CODE_RUNTIME_DIR", str(deep))
+    monkeypatch.setenv(ENV_RUNTIME_DIR, str(deep))
 
     path = daemon_socket_path()
     assert not path.startswith(str(deep))
@@ -761,9 +770,9 @@ def test_daemon_socket_path_fallback_is_unique_per_runtime_dir(
     long_a = tmp_path / ("a" * 80) / ("x" * 80)
     long_b = tmp_path / ("b" * 80) / ("y" * 80)
 
-    monkeypatch.setenv("COCOINDEX_CODE_RUNTIME_DIR", str(long_a))
+    monkeypatch.setenv(ENV_RUNTIME_DIR, str(long_a))
     first = daemon_socket_path()
-    monkeypatch.setenv("COCOINDEX_CODE_RUNTIME_DIR", str(long_b))
+    monkeypatch.setenv(ENV_RUNTIME_DIR, str(long_b))
     second = daemon_socket_path()
 
     assert first != second
@@ -776,7 +785,7 @@ def test_daemon_socket_path_fallback_is_unique_per_runtime_dir(
 
 @pytest.mark.usefixtures("_patch_user_dir")
 def test_embedding_params_missing_load_as_none(tmp_path: Path) -> None:
-    path = tmp_path / ".cocoindex_code" / "global_settings.yml"
+    path = tmp_path / SETTINGS_DIR_NAME / "global_settings.yml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("embedding:\n  provider: litellm\n  model: m\n")
     loaded = load_user_settings()

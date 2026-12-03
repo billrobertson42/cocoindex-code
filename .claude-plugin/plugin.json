@@ -1,13 +1,12 @@
 {
-  "name": "cocoindex-code",
+  "name": "cocoindex-doc",
   "version": "1.0.0",
-  "description": "AST-based semantic code search via the ccc CLI. Bundles the ccc skill; Grok installs also activate a SessionStart index hook and MCP server (disable either for skill-only).",
+  "description": "Local semantic search via the ccd CLI (cocoindex-doc, a fork of CocoIndex Code). Bundles the skill; Grok installs also activate a SessionStart index hook and MCP server (disable either for skill-only).",
   "author": {
-    "name": "CocoIndex",
-    "email": "hi@cocoindex.io"
+    "name": "billrobertson42"
   },
-  "homepage": "https://github.com/cocoindex-io/cocoindex-code",
-  "repository": "https://github.com/cocoindex-io/cocoindex-code",
+  "homepage": "https://github.com/billrobertson42/cocoindex-code",
+  "repository": "https://github.com/billrobertson42/cocoindex-code",
   "license": "Apache-2.0",
   "keywords": [
     "semantic-search",

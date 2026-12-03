@@ -20,6 +20,7 @@ import pytest
 from cocoindex.connectors import sqlite as coco_sqlite
 from conftest import StubEmbedder, assert_all_unchanged, index_project
 
+from cocoindex_code._identity import SETTINGS_DIR_NAME
 from cocoindex_code.chunking import Chunk, TextPosition
 from cocoindex_code.daemon import ProjectRegistry, _resolve_chunker_registry
 from cocoindex_code.project import Project
@@ -33,7 +34,7 @@ from cocoindex_code.settings import (
 
 def _settings(**overrides: Any) -> ProjectSettings:
     return ProjectSettings(
-        include_patterns=["**/*.*"], exclude_patterns=["**/.cocoindex_code"], **overrides
+        include_patterns=["**/*.*"], exclude_patterns=[f"**/{SETTINGS_DIR_NAME}"], **overrides
     )
 
 
@@ -44,7 +45,7 @@ async def _project(project_root: Path, embedder: StubEmbedder, **create_kwargs: 
 
 
 def _chunks(project_root: Path) -> list[dict[str, Any]]:
-    db_path = project_root / ".cocoindex_code" / "target_sqlite.db"
+    db_path = project_root / SETTINGS_DIR_NAME / "target_sqlite.db"
     conn = coco_sqlite.connect(str(db_path), load_vec=True)
     try:
         with conn.readonly() as db:

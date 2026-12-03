@@ -1,3 +1,12 @@
+> [!NOTE]
+> **This is the cocoindex-doc fork** of [cocoindex-code](https://github.com/cocoindex-io/cocoindex-code). The distribution is `cocoindex-doc` and the command is `ccd`; wherever the rest of this README says `ccc`, use `ccd`, and read `.cocoindex_code` as `.cocoindex_doc`.
+>
+> - Global settings and daemon files live in `~/.cocoindex_doc/`. Override them with `COCOINDEX_DOC_DIR` and `COCOINDEX_DOC_RUNTIME_DIR`. Every `COCOINDEX_CODE_*` variable below is `COCOINDEX_DOC_*` here.
+> - Per-project settings and the index live in `<project>/.cocoindex_doc/`.
+> - The fork never reads `~/.cocoindex_code/`, `.cocoindex_code/` or `COCOINDEX_CODE_*`, and does not migrate upstream data, so each project is indexed once more. Its daemon never talks to an upstream daemon.
+> - Install it in its own environment (`uv tool install` or `pipx`): both distributions ship the `cocoindex_code` import package.
+> - Pointing the fork's directory variables at upstream's directories is unsupported.
+
 <p align="center">
 <img width="2428" alt="cocoindex code" src="https://github.com/user-attachments/assets/d05961b4-0b7b-42ea-834a-59c3c01717ca" />
 </p>
@@ -46,38 +55,43 @@ Star [CocoIndex](https://github.com/cocoindex-io/cocoindex) if you find it usefu
 
 ### Install
 
-Using [pipx](https://pipx.pypa.io/stable/installation/):
-```bash
-pipx install 'cocoindex-code[full]'          # batteries included (local embeddings)
-pipx upgrade cocoindex-code                  # upgrade
-```
+The fork is not on PyPI: `cocoindex-code` there is upstream, which installs `ccc` and reads `~/.cocoindex_code`. Install `cocoindex-doc` from this repository instead.
 
 Using [uv](https://docs.astral.sh/uv/getting-started/installation/):
 ```bash
-uv tool install --upgrade 'cocoindex-code[full]'
+uv tool install --upgrade 'cocoindex-doc[full] @ git+https://github.com/billrobertson42/cocoindex-code'
+# or, from a checkout of this repository:
+uv tool install --upgrade '.[full]'
 ```
 
-Two install styles — they mirror the Docker image variants of the same names:
-- `cocoindex-code[full]` — batteries-included. Pulls in `sentence-transformers` so local embeddings (no API key required) work out of the box. The `ccc init` interactive prompt defaults to [Snowflake/snowflake-arctic-embed-xs](https://huggingface.co/Snowflake/snowflake-arctic-embed-xs).
-- `cocoindex-code` (slim) — LiteLLM-only; requires a cloud embedding provider and API key. Use when you don't want the local-embedding deps (~1 GB of torch + transformers).
+Using [pipx](https://pipx.pypa.io/stable/installation/):
+```bash
+pipx install 'cocoindex-doc[full] @ git+https://github.com/billrobertson42/cocoindex-code'
+# or, from a checkout of this repository:
+pipx install '.[full]'
+```
+
+Two install styles, mirroring the Docker image variants of the same names:
+- `cocoindex-doc[full]` — batteries-included. Pulls in `sentence-transformers` so local embeddings (no API key required) work out of the box. The `ccc init` interactive prompt defaults to [Snowflake/snowflake-arctic-embed-xs](https://huggingface.co/Snowflake/snowflake-arctic-embed-xs).
+- `cocoindex-doc` (slim) — LiteLLM-only; requires a cloud embedding provider and API key. Use when you don't want the local-embedding deps (~1 GB of torch + transformers).
 
 Next, set up your [coding agent integration](#coding-agent-integration) — or jump to [Manual CLI Usage](#manual-cli-usage) if you prefer direct control.
 
 ## Coding Agent Integration
 
-This repository is a **single plugin marketplace** (`.claude-plugin/marketplace.json`) consumed by both **Claude Code** and **Grok** — same plugin id `cocoindex-code`, same `ccc` skill. Grok optionally activates the bundled hooks and MCP server with `--trust`; Claude Code users can install the same marketplace and rely on the skill alone or load hooks/MCP from the plugin as needed.
+This repository is a **single plugin marketplace** (`.claude-plugin/marketplace.json`) consumed by both **Claude Code** and **Grok** — same plugin id `cocoindex-doc`, same `ccd` skill. Grok optionally activates the bundled hooks and MCP server with `--trust`; Claude Code users can install the same marketplace and rely on the skill alone or load hooks/MCP from the plugin as needed.
 
 ### Skill (Recommended)
 
-Install the `ccc` skill so your coding agent automatically uses semantic search when needed:
+Install the `ccd` skill so your coding agent automatically uses semantic search when needed:
 
 ```bash
-npx skills add cocoindex-io/cocoindex-code
+npx skills add billrobertson42/cocoindex-code
 ```
 
 The skill teaches the agent to handle initialization, indexing, and searching, so you don't need to run `ccc init` or `ccc index` yourself. The agent keeps the index up to date as you work.
 
-The agent uses semantic search automatically when it would be helpful. You can also nudge it explicitly — just ask it to search the codebase, e.g. *"find how user sessions are managed"*, or type `/ccc` to invoke the skill directly.
+The agent uses semantic search automatically when it would be helpful. You can also nudge it explicitly — just ask it to search the codebase, e.g. *"find how user sessions are managed"*, or type `/ccd` to invoke the skill directly.
 
 Works with [Claude Code](https://docs.anthropic.com/en/docs/claude-code) and other skill-compatible agents.
 
@@ -86,8 +100,8 @@ Works with [Claude Code](https://docs.anthropic.com/en/docs/claude-code) and oth
 For Claude Code users, this repository is also a [plugin marketplace](https://code.claude.com/docs/en/plugin-marketplaces). Install the skill from inside Claude Code with:
 
 ```text
-/plugin marketplace add cocoindex-io/cocoindex-code
-/plugin install cocoindex-code@cocoindex-code
+/plugin marketplace add billrobertson42/cocoindex-code
+/plugin install cocoindex-doc@cocoindex-doc
 ```
 
 This bundles the same `ccc` skill, with version pinning and `/plugin marketplace update` for updates. The repository also ships `hooks/hooks.json` and `.mcp.json` for Grok (and Claude Code plugin installs that load those files); Claude users who want skill-only search can rely on the skill alone and add MCP manually in the [MCP Server](#mcp-server) section below instead of using the bundled `.mcp.json`.
@@ -98,7 +112,7 @@ For [Grok](https://github.com/xai-org/grok) users, install via Grok's plugin sys
 
 | Component | Purpose |
 |-----------|---------|
-| **Skill** (`skills/ccc/`) | Agent runs `ccc search` / `ccc index` via the CLI (same as Claude Code above) |
+| **Skill** (`skills/ccd/`) | Agent runs `ccd search` / `ccd index` via the CLI (same as Claude Code above) |
 | **Hook** (`hooks/hooks.json`) | `SessionStart` + `PostToolUse` (Edit/Write/…) → incremental `ccc index` when `.cocoindex_code/settings.yml` exists (never in the directory holding ccc's user settings, `~` by default) |
 | **MCP** (`.mcp.json`) | `ccc mcp` stdio server — `search` tool with `refresh_index=true` by default |
 
@@ -107,12 +121,12 @@ Grok does **not** import Claude's `enabledPlugins` or plugin cache; install sepa
 **Full install** (skill + hook + MCP):
 
 ```bash
-grok plugin marketplace add cocoindex-io/cocoindex-code
-grok plugin install cocoindex-io/cocoindex-code --trust
-grok plugin enable cocoindex-code
+grok plugin marketplace add billrobertson42/cocoindex-code
+grok plugin install billrobertson42/cocoindex-code --trust
+grok plugin enable cocoindex-doc
 ```
 
-Prefer the GitHub shorthand (`cocoindex-io/cocoindex-code`) for install — `grok plugin install cocoindex-code` can fail when no marketplace plugin matches that bare name.
+Prefer the GitHub shorthand (`billrobertson42/cocoindex-code`) for install — `grok plugin install cocoindex-doc` can fail when no marketplace plugin matches that bare name.
 
 `--trust` is required so Grok activates the plugin's hooks and MCP server (skills load when the plugin is enabled).
 
@@ -145,26 +159,26 @@ mcps = false
 [Oh My Pi](https://github.com/can1357/oh-my-pi) reads `.omp-plugin/marketplace.json` (preferred) and falls back to `.claude-plugin/marketplace.json`.
 
 ```bash
-omp plugin marketplace add cocoindex-io/cocoindex-code
-omp plugin install cocoindex-code@cocoindex-code --scope project
+omp plugin marketplace add billrobertson42/cocoindex-code
+omp plugin install cocoindex-doc@cocoindex-doc --scope project
 ```
 
-Then restart the session (`/reload-plugins` does not reload extensions). Requires `ccc` on `PATH` (`uv tool install --upgrade 'cocoindex-code[full]'`).
+Then restart the session (`/reload-plugins` does not reload extensions). Requires `ccd` on `PATH` (see [Install](#install)).
 
 | Component | Purpose |
 |-----------|---------|
-| **Skill** (`skills/ccc/`) | Agent runs `ccc search` / `ccc index` via the CLI |
+| **Skill** (`skills/ccd/`) | Agent runs `ccd search` / `ccd index` via the CLI |
 | **Hook** (`extensions/ccc-index.ts` via `package.json#omp.extensions`) | `session_start` + post-edit `tool_result` → incremental `ccc index` when `.cocoindex_code/settings.yml` exists (never in the directory holding ccc's user settings, `~` by default) |
 | **MCP** (`.mcp.json`) | `ccc mcp` stdio server |
 
 OMP does **not** execute Claude `hooks/hooks.json` command hooks. The TypeScript extension is the OMP equivalent of the Claude/Grok SessionStart + PostToolUse pair.
 
-Skill-only (no MCP, no auto-index): install the skill via `npx skills add cocoindex-io/cocoindex-code`, or run `ccc search` / `ccc index` from the shell.
+Skill-only (no MCP, no auto-index): install the skill via `npx skills add billrobertson42/cocoindex-code`, or run `ccd search` / `ccd index` from the shell.
 
 ### MCP Server
 
 <!-- Ownership marker for the official MCP registry. It must match "name" in server.json. Keep the next line. -->
-<!-- mcp-name: io.github.cocoindex-io/cocoindex-code -->
+<!-- mcp-name: io.github.billrobertson42/cocoindex-doc -->
 
 Alternatively, use `ccc mcp` to run as an MCP server:
 
@@ -172,7 +186,7 @@ Alternatively, use `ccc mcp` to run as an MCP server:
 <summary>Claude Code</summary>
 
 ```bash
-claude mcp add cocoindex-code -- ccc mcp
+claude mcp add cocoindex-doc -- ccd mcp
 ```
 </details>
 
@@ -180,7 +194,7 @@ claude mcp add cocoindex-code -- ccc mcp
 <summary>Codex</summary>
 
 ```bash
-codex mcp add cocoindex-code -- ccc mcp
+codex mcp add cocoindex-doc -- ccd mcp
 ```
 </details>
 
@@ -247,7 +261,7 @@ Prefer the marketplace install above. Manual project MCP (`.omp/mcp.json`):
 
 Once configured, the agent can use semantic search to find code by description, explore unfamiliar codebases, and locate implementations without exact names.
 
-> **Note:** The `cocoindex-code` command (without subcommand) still works as an MCP server for backward compatibility. It auto-creates settings from environment variables on first run.
+> **Note:** The fork has no `cocoindex-code` command; a `cocoindex-code` on `PATH` is upstream's. The legacy env-var-configured MCP server is still reachable as `python -m cocoindex_code`, run with the Python that has `cocoindex-doc` installed. It auto-creates settings from environment variables on first run.
 
 <details>
 <summary>MCP Tool Reference</summary>
@@ -406,58 +420,57 @@ match stands out.
 
 ## Docker
 
-A Docker image is available for teams who want a reproducible, dependency-free
-setup — no Python, `uv`, or system dependencies required on the host.
+A Docker image gives a reproducible setup with no Python, `uv`, or system
+dependencies on the host. The fork publishes no images: build one locally from
+a checkout of this repository. Images named `cocoindex/cocoindex-code` are
+upstream's; they run `ccc`, read `COCOINDEX_CODE_*` and write
+`$HOME/.cocoindex_code`, so do not use them with this fork.
 
 The recommended approach is a **persistent container**: start it once, and use
 `docker exec` to run CLI commands or connect MCP sessions to it. The daemon
 inside stays warm across sessions, so the embedding model is loaded only once.
 
-### Choosing an image
+### Build the image
 
-Two variants are published from each release:
+Run from the repository root:
+
+```bash
+docker build -f docker/Dockerfile -t cocoindex-doc:latest .                          # slim
+docker build -f docker/Dockerfile --build-arg CCC_VARIANT=full -t cocoindex-doc:full .  # full
+```
 
 | Tag | Size | Embedding backends | When to pick |
 |---|---|---|---|
-| `cocoindex/cocoindex-code:latest` (slim, default) | ~450 MB | LiteLLM (cloud: OpenAI, Voyage, Gemini, Ollama, …) | Most users. Cloud-backed embeddings, smaller image, fast pulls. |
-| `cocoindex/cocoindex-code:full` | ~5 GB | sentence-transformers (local) + LiteLLM | When you want local embeddings without an API key, or an offline-ready container. Heavier because of torch + transformers. |
-
-The rest of this section uses `:latest` — substitute `:full` in the `image:` /
-`docker run` commands if you want the full variant.
+| `cocoindex-doc:latest` (slim) | ~450 MB | LiteLLM (cloud: OpenAI, Voyage, Gemini, Ollama, …) | Cloud-backed embeddings, smaller image. |
+| `cocoindex-doc:full` | ~5 GB | sentence-transformers (local) + LiteLLM | Local embeddings without an API key. The default model is baked into the image at build time, and the container runs with `HF_HUB_OFFLINE=1`. |
 
 > **Mac users running the `:full` variant:** local embedding inference is
 > CPU-only inside Docker, because Docker on macOS can't access Apple's Metal
-> (MPS) GPU. If you want local embeddings and fast inference, install
-> natively instead: `pipx install 'cocoindex-code[full]'`. The `:latest`
-> (slim) variant is unaffected — LiteLLM runs the model on the provider's
-> side, so Docker vs. native makes no difference.
+> (MPS) GPU. For fast local inference, install natively instead (see
+> [Install](#install)).
 
-### Quick start — `docker compose up -d`
+### Quick start: `docker compose up -d`
 
-Bring it up in one line — no clone needed (bash / zsh):
+From the `docker/` directory of your checkout:
 
 ```bash
 # macOS / Windows
-docker compose -f <(curl -L https://raw.githubusercontent.com/cocoindex-io/cocoindex-code/refs/heads/main/docker/docker-compose.yml) up -d
+docker compose up -d
 
 # Linux (aligns file ownership on bind-mounted paths with your host user)
-PUID=$(id -u) PGID=$(id -g) docker compose -f <(curl -L https://raw.githubusercontent.com/cocoindex-io/cocoindex-code/refs/heads/main/docker/docker-compose.yml) up -d
+PUID=$(id -u) PGID=$(id -g) docker compose up -d
 ```
 
-Or grab [`docker/docker-compose.yml`](./docker/docker-compose.yml) and run `docker compose up -d` next to it (works on any shell, including Windows cmd / PowerShell).
+The compose project is named `cocoindex-doc` and keeps its data in the
+`cocoindex-doc-data` volume, apart from any upstream stack. By default your home
+directory is mounted into the container (set `COCOINDEX_HOST_WORKSPACE` to
+narrow this to a specific code folder). Index data and the embedding model cache
+persist in that volume across restarts. Your global settings file at
+`$HOME/.cocoindex_doc/global_settings.yml` is visible and editable on the host;
+edits take effect on your next `ccd` command.
 
-By default your home directory is mounted into the container (set
-`COCOINDEX_HOST_WORKSPACE` to narrow this to a specific code folder). Index
-data and the embedding model cache persist in a Docker volume across
-restarts. Your global settings file at `$HOME/.cocoindex_code/global_settings.yml`
-is visible and editable on the host; edits take effect on your next `ccc` command.
-
-> **Pick a different image:** set `COCOINDEX_CODE_IMAGE` to override the
-> default. For example, the `:full` variant or GHCR:
-> ```bash
-> COCOINDEX_CODE_IMAGE=cocoindex/cocoindex-code:full docker compose up -d
-> COCOINDEX_CODE_IMAGE=ghcr.io/cocoindex-io/cocoindex-code:latest docker compose up -d
-> ```
+> **Pick a different image:** set `COCOINDEX_DOC_IMAGE`, for example
+> `COCOINDEX_DOC_IMAGE=cocoindex-doc:full docker compose up -d`.
 
 ### Or: `docker run`
 
@@ -465,11 +478,11 @@ is visible and editable on the host; edits take effect on your next `ccc` comman
 <summary>Docker Desktop (macOS / Windows)</summary>
 
 ```bash
-docker run -d --name cocoindex-code \
+docker run -d --name cocoindex-doc \
   --volume "$HOME:/workspace" \
-  --volume cocoindex-data:/var/cocoindex \
-  -e COCOINDEX_CODE_HOST_PATH_MAPPING="/workspace=$HOME" \
-  cocoindex/cocoindex-code:latest
+  --volume cocoindex-doc-data:/var/cocoindex \
+  -e COCOINDEX_DOC_HOST_PATH_MAPPING="/workspace=$HOME" \
+  cocoindex-doc:latest
 ```
 </details>
 
@@ -477,28 +490,28 @@ docker run -d --name cocoindex-code \
 <summary>Linux (with <code>PUID</code>/<code>PGID</code>)</summary>
 
 ```bash
-docker run -d --name cocoindex-code \
+docker run -d --name cocoindex-doc \
   -e PUID=$(id -u) -e PGID=$(id -g) \
   --volume "$HOME:/workspace" \
-  --volume cocoindex-data:/var/cocoindex \
-  -e COCOINDEX_CODE_HOST_PATH_MAPPING="/workspace=$HOME" \
-  cocoindex/cocoindex-code:latest
+  --volume cocoindex-doc-data:/var/cocoindex \
+  -e COCOINDEX_DOC_HOST_PATH_MAPPING="/workspace=$HOME" \
+  cocoindex-doc:latest
 ```
 </details>
 
-### Shell wrapper for `ccc` commands
+### Shell wrapper for `ccd` commands
 
-Paste this into `~/.bashrc` / `~/.zshrc` so `ccc` feels native on the host
+Paste this into `~/.bashrc` / `~/.zshrc` so `ccd` feels native on the host
 and picks up the right project based on your current directory:
 
 ```bash
-ccc() {
-  docker exec -it -e COCOINDEX_CODE_HOST_CWD="$PWD" cocoindex-code ccc "$@"
+ccd() {
+  docker exec -it -e COCOINDEX_DOC_HOST_CWD="$PWD" cocoindex-doc ccd "$@"
 }
 ```
 
-Now `cd` into a project under your workspace and run `ccc init`, `ccc index`,
-`ccc search ...`, or `ccc status`.
+Now `cd` into a project under your workspace and run `ccd init`, `ccd index`,
+`ccd search ...`, or `ccd status`.
 
 ### Connect your coding agent
 
@@ -508,8 +521,8 @@ Now `cd` into a project under your workspace and run `ccc init`, `ccc index`,
 Register MCP from inside the target project so `$PWD` points there:
 
 ```bash
-claude mcp add cocoindex-code -- docker exec -i \
-  -e COCOINDEX_CODE_HOST_CWD="$PWD" cocoindex-code ccc mcp
+claude mcp add cocoindex-doc -- docker exec -i \
+  -e COCOINDEX_DOC_HOST_CWD="$PWD" cocoindex-doc ccd mcp
 ```
 
 Or via `.mcp.json`:
@@ -517,16 +530,16 @@ Or via `.mcp.json`:
 ```json
 {
   "mcpServers": {
-    "cocoindex-code": {
+    "cocoindex-doc": {
       "type": "stdio",
       "command": "docker",
       "args": [
         "exec",
         "-i",
         "-e",
-        "COCOINDEX_CODE_HOST_CWD=${PWD}",
-        "cocoindex-code",
-        "ccc",
+        "COCOINDEX_DOC_HOST_CWD=${PWD}",
+        "cocoindex-doc",
+        "ccd",
         "mcp"
       ]
     }
@@ -535,31 +548,18 @@ Or via `.mcp.json`:
 ```
 
 > Note: use `-i` (not `-it`). The `-t` flag allocates a terminal, which
-> interferes with MCP's JSON messaging over stdin/stdout — only add it for
-> interactive `ccc` commands like `ccc init`.
+> interferes with MCP's JSON messaging over stdin/stdout. Add it only for
+> interactive `ccd` commands like `ccd init`.
 </details>
 
 <details>
 <summary>Codex</summary>
 
 ```bash
-codex mcp add cocoindex-code -- docker exec -i \
-  -e COCOINDEX_CODE_HOST_CWD="$PWD" cocoindex-code ccc mcp
+codex mcp add cocoindex-doc -- docker exec -i \
+  -e COCOINDEX_DOC_HOST_CWD="$PWD" cocoindex-doc ccd mcp
 ```
 </details>
-
-### Upgrading from an older image
-
-Earlier images used separate `cocoindex-db` and `cocoindex-model-cache`
-volumes; the current image consolidates them into a single `cocoindex-data`
-volume. Before pulling the new image, drop the old container and volumes —
-indexes rebuild on your next `ccc index`, and the embedding model is
-re-populated automatically on first start:
-
-```bash
-docker rm -f cocoindex-code
-docker volume rm cocoindex-db cocoindex-model-cache
-```
 
 ### Configuration via environment variables
 
@@ -567,10 +567,10 @@ Pass configuration to `docker run` / compose with `-e`:
 
 ```bash
 # Extra extensions (e.g. Typesafe Config, SBT build files)
--e COCOINDEX_CODE_EXTRA_EXTENSIONS="conf,sbt"
+-e COCOINDEX_DOC_EXTRA_EXTENSIONS="conf,sbt"
 
 # Exclude build artefacts (Scala/SBT example)
--e COCOINDEX_CODE_EXCLUDE_PATTERNS='["**/target/**","**/.bloop/**","**/.metals/**"]'
+-e COCOINDEX_DOC_EXCLUDED_PATTERNS='["**/target/**","**/.bloop/**","**/.metals/**"]'
 
 # Set an API key
 -e VOYAGE_API_KEY=your-key
@@ -579,12 +579,6 @@ Pass configuration to `docker run` / compose with `-e`:
 > **Security note:** mounting `$HOME` gives the container read/write access
 > to everything under it. If that's too broad, bind-mount a narrower
 > directory instead (`COCOINDEX_HOST_WORKSPACE=/path/to/code`).
-
-### Build the image locally
-
-```bash
-docker build -t cocoindex-code:local -f docker/Dockerfile .
-```
 
 ## Features
 - **Semantic Code Search**: Find relevant code using natural language queries when grep doesn't work well.
@@ -973,18 +967,7 @@ Some Python installations (e.g. the one pre-installed on macOS) ship with a SQLi
 brew install python3
 ```
 
-Then re-install cocoindex-code (see [Get Started](#get-started) for install options):
-
-Using pipx:
-```bash
-pipx install cocoindex-code       # first install
-pipx upgrade cocoindex-code       # upgrade
-```
-
-Using uv (install or upgrade):
-```bash
-uv tool install --upgrade cocoindex-code
-```
+Then re-install cocoindex-doc as in [Install](#install), so that it runs on the Homebrew Python.
 
 ### `MDB_MAP_FULL: Environment mapsize limit reached`
 

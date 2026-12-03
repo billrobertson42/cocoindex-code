@@ -1,5 +1,7 @@
 """YAML settings schema, loading, saving, and path helpers."""
 
+# Modified in this fork: names come from _identity.py.
+
 from __future__ import annotations
 
 import os
@@ -8,6 +10,16 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import yaml as _yaml
+
+from ._identity import (
+    COMMAND,
+    DISPLAY_NAME,
+    ENV_DB_PATH_MAPPING,
+    ENV_DIR,
+    ENV_HOST_PATH_MAPPING,
+    SETTINGS_DIR_NAME,
+    UPSTREAM_SETTINGS_DIR_NAME,
+)
 
 if TYPE_CHECKING:
     from pathspec import GitIgnoreSpec
@@ -86,7 +98,8 @@ DEFAULT_EXCLUDED_PATTERNS: list[str] = [
     "**/dist",  # Distribution directories
     "**/vendor/*.*/*",  # Go vendor directory (domain-based paths)
     "**/vendor/*",  # PHP vendor directory
-    "**/.cocoindex_code",  # Our own index directory
+    f"**/{SETTINGS_DIR_NAME}",  # Our own index directory
+    f"**/{UPSTREAM_SETTINGS_DIR_NAME}",  # Upstream cocoindex-code's index directory
 ]
 
 # ---------------------------------------------------------------------------
@@ -188,12 +201,12 @@ def default_project_settings() -> ProjectSettings:
 # Path helpers
 # ---------------------------------------------------------------------------
 
-_SETTINGS_DIR_NAME = ".cocoindex_code"
+_SETTINGS_DIR_NAME = SETTINGS_DIR_NAME
 _SETTINGS_FILE_NAME = "settings.yml"  # project-level
 _USER_SETTINGS_FILE_NAME = "global_settings.yml"  # user-level
 
-_ENV_DB_PATH_MAPPING = "COCOINDEX_CODE_DB_PATH_MAPPING"
-_ENV_HOST_PATH_MAPPING = "COCOINDEX_CODE_HOST_PATH_MAPPING"
+_ENV_DB_PATH_MAPPING = ENV_DB_PATH_MAPPING
+_ENV_HOST_PATH_MAPPING = ENV_HOST_PATH_MAPPING
 
 
 @dataclass
@@ -258,8 +271,8 @@ _host_path_mapping: list[PathMapping] | None = None
 def resolve_db_dir(project_root: Path) -> Path:
     """Return the directory for database files given a project root.
 
-    Applies ``COCOINDEX_CODE_DB_PATH_MAPPING`` if set, otherwise falls back
-    to ``project_root / ".cocoindex_code"``.
+    Applies ``COCOINDEX_DOC_DB_PATH_MAPPING`` if set, otherwise falls back
+    to ``project_root / ".cocoindex_doc"``.
     """
     global _db_path_mapping  # noqa: PLW0603
     if _db_path_mapping is None:
@@ -274,7 +287,7 @@ def resolve_db_dir(project_root: Path) -> Path:
 
 
 def get_db_path_mappings() -> list[PathMapping]:
-    """Return the parsed DB path mappings from ``COCOINDEX_CODE_DB_PATH_MAPPING``."""
+    """Return the parsed DB path mappings from ``COCOINDEX_DOC_DB_PATH_MAPPING``."""
     global _db_path_mapping  # noqa: PLW0603
     if _db_path_mapping is None:
         _db_path_mapping = _parse_path_mapping(_ENV_DB_PATH_MAPPING)
@@ -282,7 +295,7 @@ def get_db_path_mappings() -> list[PathMapping]:
 
 
 def get_host_path_mappings() -> list[PathMapping]:
-    """Return the parsed host path mappings from ``COCOINDEX_CODE_HOST_PATH_MAPPING``."""
+    """Return the parsed host path mappings from ``COCOINDEX_DOC_HOST_PATH_MAPPING``."""
     global _host_path_mapping  # noqa: PLW0603
     if _host_path_mapping is None:
         _host_path_mapping = _parse_path_mapping(_ENV_HOST_PATH_MAPPING)
@@ -292,7 +305,7 @@ def get_host_path_mappings() -> list[PathMapping]:
 def format_path_for_display(p: str | Path) -> str:
     """Translate a container path to its host equivalent for user-facing output.
 
-    No-op when ``COCOINDEX_CODE_HOST_PATH_MAPPING`` is unset or when ``p`` is a
+    No-op when ``COCOINDEX_DOC_HOST_PATH_MAPPING`` is unset or when ``p`` is a
     relative path / unmatched absolute path.
     """
     return _apply_mapping(get_host_path_mappings(), p, reverse=False)
@@ -334,31 +347,31 @@ def cocoindex_db_path(project_root: Path) -> Path:
 
 
 def user_settings_dir() -> Path:
-    """Return ``~/.cocoindex_code/``.
+    """Return ``~/.cocoindex_doc/``.
 
-    Respects ``COCOINDEX_CODE_DIR`` env var for overriding the base directory.
+    Respects ``COCOINDEX_DOC_DIR`` env var for overriding the base directory.
     """
-    override = os.environ.get("COCOINDEX_CODE_DIR")
+    override = os.environ.get(ENV_DIR)
     if override:
         return Path(override)
     return Path.home() / _SETTINGS_DIR_NAME
 
 
 def user_settings_path() -> Path:
-    """Return ``~/.cocoindex_code/global_settings.yml``."""
+    """Return ``~/.cocoindex_doc/global_settings.yml``."""
     return user_settings_dir() / _USER_SETTINGS_FILE_NAME
 
 
 def project_settings_path(project_root: Path) -> Path:
-    """Return ``$PROJECT_ROOT/.cocoindex_code/settings.yml``."""
+    """Return ``$PROJECT_ROOT/.cocoindex_doc/settings.yml``."""
     return project_root / _SETTINGS_DIR_NAME / _SETTINGS_FILE_NAME
 
 
 def is_user_settings_root(directory: Path) -> bool:
-    """Return whether *directory*'s ``.cocoindex_code`` is the user settings dir.
+    """Return whether *directory*'s ``.cocoindex_doc`` is the user settings dir.
 
-    That is ``$HOME`` by default, ``/x`` with ``COCOINDEX_CODE_DIR=/x/.cocoindex_code``
-    (the Docker image's layout), and no directory with ``COCOINDEX_CODE_DIR=/x/ccc``.
+    That is ``$HOME`` by default, ``/x`` with ``COCOINDEX_DOC_DIR=/x/.cocoindex_doc``
+    (the Docker image's layout), and no directory with ``COCOINDEX_DOC_DIR=/x/ccc``.
     A project there covers every directory below it, so ccc never creates one
     automatically; ``ccc init`` run there by hand still does.
     """
@@ -371,11 +384,11 @@ def auto_init_refusal(directory: Path) -> str | None:
         return None
     shown = format_path_for_display(directory)
     return (
-        f"{shown} has no project settings, and ccc does not create them there"
-        f" automatically: its {_SETTINGS_DIR_NAME} directory is ccc's user settings"
+        f"{shown} has no project settings, and {COMMAND} does not create them there"
+        f" automatically: its {_SETTINGS_DIR_NAME} directory is {COMMAND}'s user settings"
         " directory, so a project there would cover every directory below it."
-        " Run ccc from inside a project instead. To index all of"
-        f" {shown}, run `ccc init` there."
+        f" Run {COMMAND} from inside a project instead. To index all of"
+        f" {shown}, run `{COMMAND} init` there."
     )
 
 
@@ -395,15 +408,15 @@ def user_settings_root_note(root: Path, start: Path) -> str | None:
     shown_root = format_path_for_display(root)
     shown_repo = format_path_for_display(repo)
     return (
-        f"{shown_repo} has no ccc project of its own, so the project in use is"
-        f" {shown_root}, whose .cocoindex_code directory is also ccc's user settings"
-        f" directory. If {shown_root} is not meant to be a project, run"
-        f" `ccc reset --all` there, then `ccc init` in {shown_repo}."
+        f"{shown_repo} has no {COMMAND} project of its own, so the project in use is"
+        f" {shown_root}, whose {_SETTINGS_DIR_NAME} directory is also {COMMAND}'s user"
+        f" settings directory. If {shown_root} is not meant to be a project, run"
+        f" `{COMMAND} reset --all` there, then `{COMMAND} init` in {shown_repo}."
     )
 
 
 def find_project_root(start: Path) -> Path | None:
-    """Walk up from *start* looking for ``.cocoindex_code/settings.yml``.
+    """Walk up from *start* looking for ``.cocoindex_doc/settings.yml``.
 
     Returns the directory containing it, or ``None``.
     """
@@ -418,7 +431,7 @@ def find_project_root(start: Path) -> Path | None:
 
 
 def find_legacy_project_root(start: Path) -> Path | None:
-    """Walk up from *start* looking for a ``.cocoindex_code/`` dir that contains ``cocoindex.db``.
+    """Walk up from *start* looking for a ``.cocoindex_doc/`` dir that contains ``cocoindex.db``.
 
     Used by the backward-compat ``cocoindex-code`` entrypoint to re-anchor to a
     previously-indexed project tree.  Returns the first matching directory, or ``None``.
@@ -436,8 +449,8 @@ def find_legacy_project_root(start: Path) -> Path | None:
 def find_parent_with_marker(start: Path) -> Path | None:
     """Walk up from *start* looking for an initialized project or a git repo.
 
-    Match criteria: ``.cocoindex_code/settings.yml`` (a real project marker —
-    distinct from a workspace-root ``.cocoindex_code/global_settings.yml``
+    Match criteria: ``.cocoindex_doc/settings.yml`` (a real project marker —
+    distinct from a workspace-root ``.cocoindex_doc/global_settings.yml``
     which should not trigger this check) or ``.git/``.
 
     Returns the first directory found, or ``None``. Does not consider the home
@@ -650,7 +663,7 @@ def _project_settings_from_dict(d: dict[str, Any]) -> ProjectSettings:
 
 
 def load_user_settings() -> UserSettings:
-    """Read ``~/.cocoindex_code/global_settings.yml``.
+    """Read ``~/.cocoindex_doc/global_settings.yml``.
 
     Raises ``FileNotFoundError`` if missing, ``ValueError`` if incomplete.
     """
@@ -677,8 +690,8 @@ def save_user_settings(settings: UserSettings) -> Path:
 
 
 _INITIAL_HEADER = (
-    "# CocoIndex Code — global settings.\n"
-    "# After editing this file, run `ccc doctor` to verify your configuration.\n"
+    f"# {DISPLAY_NAME} — global settings.\n"
+    f"# After editing this file, run `{COMMAND} doctor` to verify your configuration.\n"
     "\n"
 )
 
@@ -758,7 +771,7 @@ def save_initial_user_settings(
 
 
 def load_project_settings(project_root: Path) -> ProjectSettings:
-    """Read ``$PROJECT_ROOT/.cocoindex_code/settings.yml``.
+    """Read ``$PROJECT_ROOT/.cocoindex_doc/settings.yml``.
 
     Raises ``FileNotFoundError`` if the file does not exist.
     """

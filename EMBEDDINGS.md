@@ -1,3 +1,6 @@
+> [!NOTE]
+> **This is the cocoindex-doc fork** of [cocoindex-code](https://github.com/cocoindex-io/cocoindex-code). The command is `ccd` and settings live in `~/.cocoindex_doc/`.
+
 # Embedding Options
 
 [`cocoindex-code`](https://github.com/cocoindex-io/cocoindex-code) supports a variety of embedding models and providers. This guide helps you choose the right path for your hardware, privacy requirements, and codebase size.
@@ -8,7 +11,7 @@
 
 - [Which Path Should I Choose?](#which-path-should-i-choose)
 - [Understanding Speed, Context, and Performance](#understanding-speed-context-and-performance)
-- [The `ccc init` Wizard](#the-ccc-init-wizard)
+- [The `ccd init` Wizard](#the-ccd-init-wizard)
 - **[Local Sentence-Transformers](#sentence-transformers-local)**
 - **[LiteLLM Remote (Cloud Providers)](#litellm-remote-cloud-providers)**
 - **[LiteLLM Local](#local-litellm-providers)**
@@ -69,13 +72,13 @@ over the YAML defaults.
 
 ---
 
-## The `ccc init` Wizard
+## The `ccd init` Wizard
 
-The easiest way to configure embeddings is by running `ccc init`. On first run, it will guide you through an interactive wizard. To reconfigure later, delete `~/.cocoindex_code/global_settings.yml` and re-run.
+The easiest way to configure embeddings is by running `ccd init`. On first run, it will guide you through an interactive wizard. To reconfigure later, delete `~/.cocoindex_doc/global_settings.yml` and re-run.
 
 1. **Provider Selection**: Choose between `sentence-transformers` (local, free) or `litellm` (cloud/local server).
 2. **Model Selection**: Enter a HuggingFace ID or a LiteLLM model string (e.g., `voyage/voyage-code-3`).
-3. **Automatic Tuning**: `ccc init` will automatically apply curated defaults (like `input_type` or `prompt_name`) and test the connection.
+3. **Automatic Tuning**: `ccd init` will automatically apply curated defaults (like `input_type` or `prompt_name`) and test the connection.
 
 ---
 
@@ -112,7 +115,7 @@ The default of `Snowflake/arctic-embed-xs` is a good choice in most situations, 
 
 ### Installation & Configuration
 
-Install with the `full` extra: `pip install "cocoindex-code[full]"`.
+Install the fork with the `full` extra (see the README).
 
 Example `global_settings.yml`:
 
@@ -216,7 +219,7 @@ envs:
 
 ### Fine-Tuning with `indexing_params` and `query_params`
 
-The `ccc init` wizard will automatically apply recommended defaults for known models.
+The `ccd init` wizard will automatically apply recommended defaults for known models.
 
 **Example for LiteLLM (Voyage, Gemini):**
 
@@ -232,7 +235,7 @@ embedding:
 
 **Example for Sentence-Transformers (symmetric models — Harrier, CodeSearch-ModernBERT, etc.):**
 
-Most local models don't require asymmetric prompts. If `ccc init` doesn't auto-detect defaults
+Most local models don't require asymmetric prompts. If `ccd init` doesn't auto-detect defaults
 for your model, an explicit `null` disables any inherited prompt:
 
 ```yaml

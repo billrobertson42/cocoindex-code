@@ -1,12 +1,15 @@
 #!/bin/sh
 # Daemon supervisor entrypoint.
 #
+# Modified in this fork (cocoindex-doc): runs `ccd` and uses the fork's
+# runtime dir and settings dir.
+#
 # Runs as PID 1 and keeps the container alive across daemon restarts. The
 # daemon intentionally exits whenever the client issues `StopRequest`
 # (settings-change mtime mismatch, version upgrade, etc.); the `while`
 # loop respawns it in place so the container stays up.
 #
-# Why not `exec ccc run-daemon`: if the daemon were PID 1, any daemon
+# Why not `exec ccd run-daemon`: if the daemon were PID 1, any daemon
 # exit would take the container down with it — breaking auto-restart on
 # `global_settings.yml` edits.
 #
@@ -17,17 +20,17 @@ set -e
 if [ -n "$PUID" ] && [ -n "$PGID" ]; then
     groupmod -o -g "$PGID" coco
     usermod -o -u "$PUID" coco
-    chown -R coco:coco /var/cocoindex /var/run/cocoindex_code
-    if [ -d /workspace/.cocoindex_code ]; then
-        chown coco:coco /workspace/.cocoindex_code 2>/dev/null || true
+    chown -R coco:coco /var/cocoindex /var/run/cocoindex_doc
+    if [ -d /workspace/.cocoindex_doc ]; then
+        chown coco:coco /workspace/.cocoindex_doc 2>/dev/null || true
     fi
 fi
 
 run_daemon() {
     if [ -n "$PUID" ] && [ -n "$PGID" ]; then
-        gosu coco ccc run-daemon
+        gosu coco ccd run-daemon
     else
-        ccc run-daemon
+        ccd run-daemon
     fi
 }
 

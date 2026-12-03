@@ -417,7 +417,7 @@ sentence-transformers = [
 ]
 
 [[package]]
-name = "cocoindex-code"
+name = "cocoindex-doc"
 source = { editable = "." }
 dependencies = [
     { name = "cocoindex", extra = ["litellm"] },

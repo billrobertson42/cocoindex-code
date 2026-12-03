@@ -1,16 +1,15 @@
 {
-  "name": "cocoindex-code",
+  "name": "cocoindex-doc",
   "version": "1.0.0",
-  "description": "AST-based semantic code search for Claude Code, Grok, Cursor, and any skill-compatible coding agent — install in one command.",
+  "description": "Local semantic search (cocoindex-doc, a fork of CocoIndex Code) for Claude Code, Grok, Cursor, and any skill-compatible coding agent.",
   "owner": {
-    "name": "CocoIndex",
-    "email": "hi@cocoindex.io"
+    "name": "billrobertson42"
   },
   "plugins": [
     {
-      "name": "cocoindex-code",
+      "name": "cocoindex-doc",
       "source": "./",
-      "description": "Semantic code search — ccc skill, optional SessionStart index hook, and MCP server (Grok: disable hook/MCP for skill-only).",
+      "description": "Local semantic search: skill, optional SessionStart index hook, and MCP server (`ccd mcp`) (Grok: disable hook/MCP for skill-only).",
       "category": "development",
       "tags": [
         "semantic-search",
@@ -20,8 +19,8 @@
         "rag",
         "skill"
       ],
-      "homepage": "https://github.com/cocoindex-io/cocoindex-code",
-      "repository": "https://github.com/cocoindex-io/cocoindex-code",
+      "homepage": "https://github.com/billrobertson42/cocoindex-code",
+      "repository": "https://github.com/billrobertson42/cocoindex-code",
       "license": "Apache-2.0"
     }
   ]

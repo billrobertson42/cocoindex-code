@@ -3,9 +3,9 @@ requires = ["hatchling", "hatch-vcs"]
 build-backend = "hatchling.build"
 
 [project]
-name = "cocoindex-code"
+name = "cocoindex-doc"
 dynamic = ["version"]
-description = "MCP server for indexing and querying codebases using CocoIndex"
+description = "Local semantic search over code and documents (a fork of cocoindex-code)"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11"
@@ -59,13 +59,13 @@ dev = [
 ]
 
 [project.scripts]
-cocoindex-code = "cocoindex_code:main"
-ccc = "cocoindex_code.cli:app"
+ccd = "cocoindex_code.cli:app"
 
 [project.urls]
-Homepage = "https://github.com/cocoindex-io/cocoindex-code"
-Repository = "https://github.com/cocoindex-io/cocoindex-code"
-Issues = "https://github.com/cocoindex-io/cocoindex-code/issues"
+Homepage = "https://github.com/billrobertson42/cocoindex-code"
+Repository = "https://github.com/billrobertson42/cocoindex-code"
+Issues = "https://github.com/billrobertson42/cocoindex-code/issues"
+Upstream = "https://github.com/cocoindex-io/cocoindex-code"
 
 [tool.hatch.version]
 source = "vcs"

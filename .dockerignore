@@ -23,6 +23,7 @@ build/
 
 # Project artifacts
 .cocoindex_code/
+.cocoindex_doc/
 specs/
 tests/e2e_docker_fixtures/  # test fixtures — not needed in image builds
 

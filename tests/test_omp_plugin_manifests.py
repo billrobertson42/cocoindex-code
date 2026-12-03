@@ -1,4 +1,9 @@
-"""OMP marketplace/plugin manifests stay valid, launch `ccc mcp`, and declare index hooks."""
+"""OMP marketplace/plugin manifests stay valid, launch `ccd mcp`, and declare index hooks.
+
+Modified in this fork: the fork's names (`ccd`, `.cocoindex_doc`, COCOINDEX_DOC_DIR)
+are pinned as literals, and upstream's (`ccc`, `.cocoindex_code`, COCOINDEX_CODE_DIR)
+are planted as decoys that must be ignored.
+"""
 
 from __future__ import annotations
 
@@ -13,21 +18,32 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
+_FORK_DIR = ".cocoindex_doc"
+_UPSTREAM_DIR = ".cocoindex_code"
+
 
 def test_omp_marketplace_catalog_points_at_repo_root() -> None:
     catalog = json.loads((REPO_ROOT / ".omp-plugin" / "marketplace.json").read_text())
-    assert catalog["name"] == "cocoindex-code"
-    assert catalog["owner"]["name"] == "CocoIndex"
-    assert catalog["plugins"][0]["name"] == "cocoindex-code"
+    assert catalog["name"] == "cocoindex-doc"
+    assert catalog["owner"]["name"] == "billrobertson42"
+    assert catalog["plugins"][0]["name"] == "cocoindex-doc"
     assert catalog["plugins"][0]["source"] == "./"
 
 
-def test_omp_plugin_manifest_replaces_mcp_with_ccc_mcp() -> None:
+def test_omp_plugin_manifest_replaces_mcp_with_ccd_mcp() -> None:
     manifest = json.loads((REPO_ROOT / ".omp-plugin" / "plugin.json").read_text())
-    assert manifest["name"] == "cocoindex-code"
+    assert manifest["name"] == "cocoindex-doc"
     assert manifest["mcpServers"] == "./.mcp.json"
     mcp = json.loads((REPO_ROOT / ".mcp.json").read_text())
-    assert mcp["mcpServers"]["cocoindex-code"] == {"command": "ccc", "args": ["mcp"]}
+    assert mcp["mcpServers"] == {"cocoindex-doc": {"command": "ccd", "args": ["mcp"]}}
+
+
+def test_claude_plugin_manifests_use_fork_name() -> None:
+    manifest = json.loads((REPO_ROOT / ".claude-plugin" / "plugin.json").read_text())
+    assert manifest["name"] == "cocoindex-doc"
+    catalog = json.loads((REPO_ROOT / ".claude-plugin" / "marketplace.json").read_text())
+    assert catalog["name"] == "cocoindex-doc"
+    assert [p["name"] for p in catalog["plugins"]] == ["cocoindex-doc"]
 
 
 def test_omp_package_declares_ccc_index_extension() -> None:
@@ -61,32 +77,70 @@ def _hook_commands() -> dict[str, str]:
     }
 
 
-def _fake_ccc(tmp_path: Path) -> tuple[Path, Path]:
-    """A `ccc` on PATH that logs the directory it ran in; returns (bin dir, log)."""
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    log = tmp_path / "ccc.log"
-    fake_ccc = bin_dir / "ccc"
-    fake_ccc.write_text(f'#!/bin/sh\necho "$PWD $*" >> "{log}"\n')
-    fake_ccc.chmod(0o755)
-    return bin_dir, log
+class _FakeBins:
+    """A fake `ccd`, and an upstream decoy `ccc` in a separate dir, each logging
+    where it ran."""
+
+    def __init__(self, tmp_path: Path) -> None:
+        self.ccd_dir = tmp_path / "bin"
+        self.ccc_dir = tmp_path / "upstream_bin"
+        self.ccd_log = tmp_path / "ccd.log"
+        self.ccc_log = tmp_path / "ccc.log"
+        for bin_dir, name, log in (
+            (self.ccd_dir, "ccd", self.ccd_log),
+            (self.ccc_dir, "ccc", self.ccc_log),
+        ):
+            bin_dir.mkdir()
+            fake = bin_dir / name
+            fake.write_text(f'#!/bin/sh\necho "$PWD $*" >> "{log}"\n')
+            fake.chmod(0o755)
+
+    def ccd_runs(self) -> list[str]:
+        return self.ccd_log.read_text().splitlines() if self.ccd_log.exists() else []
 
 
-def _home_with_stale_project(tmp_path: Path) -> tuple[Path, Path]:
-    """A HOME that an older ccc auto-initialized, plus a real project below it."""
+def _write_settings(directory: Path, name: str = "settings.yml") -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / name).write_text("include_patterns: []\n")
+
+
+def _home_with_stale_project(tmp_path: Path) -> tuple[Path, Path, Path]:
+    """A HOME with project settings in its user settings dir, plus a real project
+    below it and an upstream-only project (``.cocoindex_code/settings.yml`` only).
+    Returns (home, project, upstream_project).
+    """
     home = tmp_path / "home"
-    (home / ".cocoindex_code").mkdir(parents=True)
-    (home / ".cocoindex_code" / "global_settings.yml").write_text("embedding: {model: x}\n")
-    (home / ".cocoindex_code" / "settings.yml").write_text("include_patterns: []\n")
+    (home / _FORK_DIR).mkdir(parents=True)
+    (home / _FORK_DIR / "global_settings.yml").write_text("embedding: {model: x}\n")
+    _write_settings(home / _FORK_DIR)
+    _write_settings(home / _UPSTREAM_DIR)
     project = home / "project"
-    (project / ".cocoindex_code").mkdir(parents=True)
-    (project / ".cocoindex_code" / "settings.yml").write_text("include_patterns: []\n")
-    return home, project
+    _write_settings(project / _FORK_DIR)
+    _write_settings(project / _UPSTREAM_DIR)
+    upstream_project = home / "upstream_project"
+    _write_settings(upstream_project / _UPSTREAM_DIR)
+    return home, project, upstream_project
 
 
-def _test_env(bin_dir: Path, home: Path) -> dict[str, str]:
-    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "HOME": str(home)}
-    env.pop("COCOINDEX_CODE_DIR", None)
+def _test_env(
+    bins: _FakeBins, home: Path, tmp_path: Path, *, with_ccc: bool = True
+) -> dict[str, str]:
+    """PATH holds the fake `ccd`, optionally the decoy `ccc`, and the system dirs
+    minus any that hold a real `ccc` or `ccd`."""
+    system = [
+        d
+        for d in os.environ["PATH"].split(os.pathsep)
+        if d and not (Path(d) / "ccc").exists() and not (Path(d) / "ccd").exists()
+    ]
+    fakes = [str(bins.ccd_dir), *([str(bins.ccc_dir)] if with_ccc else [])]
+    env = {
+        **os.environ,
+        "PATH": os.pathsep.join(fakes + system),
+        "HOME": str(home),
+        # Upstream's variable points somewhere the fork must not look.
+        "COCOINDEX_CODE_DIR": str(tmp_path / "decoy" / _UPSTREAM_DIR),
+    }
+    env.pop("COCOINDEX_DOC_DIR", None)
     return env
 
 
@@ -95,26 +149,44 @@ def _test_env(bin_dir: Path, home: Path) -> dict[str, str]:
 )
 @pytest.mark.parametrize("command", list(_hook_commands().values()), ids=list(_hook_commands()))
 def test_hook_indexes_projects_but_not_user_settings_root(command: str, tmp_path: Path) -> None:
-    """The hook indexes a dir with ``settings.yml`` but never the dir holding the user
-    settings dir (``$HOME``, or the parent of a ``.cocoindex_code`` COCOINDEX_CODE_DIR),
-    even when an older ccc left a ``settings.yml`` there.
+    """The hook runs `ccd index` in a dir with ``.cocoindex_doc/settings.yml`` but
+    never in the dir holding the user settings dir (``$HOME``, or the parent of a
+    ``.cocoindex_doc`` COCOINDEX_DOC_DIR), and never runs upstream's ``ccc`` or
+    indexes an upstream-only project.
     """
-    bin_dir, log = _fake_ccc(tmp_path)
-    home, project = _home_with_stale_project(tmp_path)
+    bins = _FakeBins(tmp_path)
+    home, project, upstream_project = _home_with_stale_project(tmp_path)
     workspace = tmp_path / "workspace"
-    (workspace / ".cocoindex_code").mkdir(parents=True)
-    (workspace / ".cocoindex_code" / "settings.yml").write_text("include_patterns: []\n")
+    _write_settings(workspace / _FORK_DIR)
+    upstream_workspace = tmp_path / "upstream_workspace"
+    _write_settings(upstream_workspace / _FORK_DIR)
+    _write_settings(upstream_workspace / _UPSTREAM_DIR)
 
-    def run(root: Path, **extra_env: str) -> None:
-        env = {**_test_env(bin_dir, home), "CLAUDE_PROJECT_DIR": str(root), **extra_env}
+    def run(root: Path, with_ccc: bool = True, **extra_env: str) -> None:
+        env = {
+            **_test_env(bins, home, tmp_path, with_ccc=with_ccc),
+            "CLAUDE_PROJECT_DIR": str(root),
+            **extra_env,
+        }
         subprocess.run(["bash", "-c", command], env=env, check=True, cwd=tmp_path)
 
     run(home)
-    run(workspace, COCOINDEX_CODE_DIR=str(workspace / ".cocoindex_code"))
-    assert not log.exists()
+    run(workspace, COCOINDEX_DOC_DIR=str(workspace / _FORK_DIR))
+    run(upstream_project)
+    assert bins.ccd_runs() == []
 
+    # Upstream's variable naming this dir's .cocoindex_code does not make it the
+    # user settings root.
+    run(upstream_workspace, COCOINDEX_CODE_DIR=str(upstream_workspace / _UPSTREAM_DIR))
     run(project)
-    assert log.read_text().strip() == f"{project} index"
+    # Only `ccd` installed: the hook still finds it.
+    run(project, with_ccc=False)
+    assert bins.ccd_runs() == [
+        f"{upstream_workspace} index",
+        f"{project} index",
+        f"{project} index",
+    ]
+    assert not bins.ccc_log.exists()
 
 
 def _node_strips_types() -> bool:
@@ -137,13 +209,14 @@ for (const cwd of cwds) await handlers.session_start({}, { cwd });
 """
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="the fake ccc is a shell script")
+@pytest.mark.skipif(sys.platform == "win32", reason="the fake ccd is a shell script")
 @pytest.mark.skipif(not _node_strips_types(), reason="needs node with TypeScript type stripping")
 def test_omp_extension_indexes_projects_but_not_user_settings_root(tmp_path: Path) -> None:
     """Same contract as the hooks, through the real extension module."""
-    bin_dir, log = _fake_ccc(tmp_path)
-    home, project = _home_with_stale_project(tmp_path)
+    bins = _FakeBins(tmp_path)
+    home, project, upstream_project = _home_with_stale_project(tmp_path)
     (project / "src").mkdir()
+    (upstream_project / "src").mkdir()
 
     subprocess.run(
         [
@@ -153,11 +226,13 @@ def test_omp_extension_indexes_projects_but_not_user_settings_root(tmp_path: Pat
             _EXTENSION_DRIVER,
             str(REPO_ROOT / "extensions" / "ccc-index.ts"),
             str(home),
+            str(upstream_project / "src"),
             str(project / "src"),
         ],
-        env=_test_env(bin_dir, home),
+        env=_test_env(bins, home, tmp_path),
         check=True,
         cwd=tmp_path,
     )
 
-    assert log.read_text().strip() == f"{project} index"
+    assert bins.ccd_runs() == [f"{project} index"]
+    assert not bins.ccc_log.exists()

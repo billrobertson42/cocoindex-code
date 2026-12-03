@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from cocoindex_code._identity import APP_NAME, ENV_DIR, ENV_ROOT_PATH, SETTINGS_DIR_NAME
 from cocoindex_code.server import _convert_embedding_model
 from cocoindex_code.settings import (
     EmbeddingSettings,
@@ -82,7 +83,7 @@ def test_legacy_embedding_model_conversion() -> None:
 
 
 def test_legacy_extra_extensions_conversion(tmp_path: Path) -> None:
-    """COCOINDEX_CODE_EXTRA_EXTENSIONS should produce language_overrides and include_patterns."""
+    """COCOINDEX_DOC_EXTRA_EXTENSIONS should produce language_overrides and include_patterns."""
     ps = default_project_settings()
 
     # Simulate: "inc:php,yaml,toml"
@@ -106,14 +107,14 @@ def test_legacy_extra_extensions_conversion(tmp_path: Path) -> None:
 
 
 def test_legacy_root_discovery_requires_cocoindex_db(tmp_path: Path) -> None:
-    """A .cocoindex_code dir without cocoindex.db should not be matched."""
-    (tmp_path / ".cocoindex_code").mkdir()
+    """A .cocoindex_doc dir without cocoindex.db should not be matched."""
+    (tmp_path / SETTINGS_DIR_NAME).mkdir()
     assert find_legacy_project_root(tmp_path) is None
 
 
 def test_legacy_root_discovery_with_cocoindex_db(tmp_path: Path) -> None:
-    """A .cocoindex_code dir with cocoindex.db should be matched, including from a subdirectory."""
-    idx_dir = tmp_path / ".cocoindex_code"
+    """A .cocoindex_doc dir with cocoindex.db should be matched, including from a subdirectory."""
+    idx_dir = tmp_path / SETTINGS_DIR_NAME
     idx_dir.mkdir()
     (idx_dir / "cocoindex.db").touch()
 
@@ -127,7 +128,7 @@ def test_legacy_root_discovery_with_cocoindex_db(tmp_path: Path) -> None:
 
 
 def test_legacy_excluded_patterns_conversion(tmp_path: Path) -> None:
-    """COCOINDEX_CODE_EXCLUDED_PATTERNS should be appended to default exclude_patterns."""
+    """COCOINDEX_DOC_EXCLUDED_PATTERNS should be appended to default exclude_patterns."""
 
     ps = default_project_settings()
     extra = ["**/migration.sql"]
@@ -149,16 +150,16 @@ def test_legacy_entry_does_not_auto_init_user_settings_root(
     from cocoindex_code.server import main
 
     home = tmp_path / "home"
-    (home / ".cocoindex_code").mkdir(parents=True)
-    (home / ".cocoindex_code" / "global_settings.yml").write_text(
+    (home / SETTINGS_DIR_NAME).mkdir(parents=True)
+    (home / SETTINGS_DIR_NAME / "global_settings.yml").write_text(
         "embedding:\n  model: test\n  provider: litellm\n"
     )
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
-    monkeypatch.delenv("COCOINDEX_CODE_DIR", raising=False)
-    monkeypatch.delenv("COCOINDEX_CODE_ROOT_PATH", raising=False)
+    monkeypatch.delenv(ENV_DIR, raising=False)
+    monkeypatch.delenv(ENV_ROOT_PATH, raising=False)
     monkeypatch.chdir(home)
-    monkeypatch.setattr("sys.argv", ["cocoindex-code", "index"])
+    monkeypatch.setattr("sys.argv", [APP_NAME, "index"])
 
     def _no_daemon(*_args: object, **_kwargs: object) -> None:
         raise AssertionError("the legacy entry point reached the daemon")
@@ -169,28 +170,28 @@ def test_legacy_entry_does_not_auto_init_user_settings_root(
         main()
 
     assert "user settings directory" in str(exc.value.code)
-    assert not (home / ".cocoindex_code" / "settings.yml").exists()
+    assert not (home / SETTINGS_DIR_NAME / "settings.yml").exists()
 
 
 def test_legacy_entry_honors_explicit_root_path_at_user_settings_root(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """COCOINDEX_CODE_ROOT_PATH=$HOME is a deliberate choice, like `ccc init`: the
+    """COCOINDEX_DOC_ROOT_PATH=$HOME is a deliberate choice, like `ccc init`: the
     legacy server initializes $HOME instead of refusing it."""
     from cocoindex_code.protocol import IndexResponse
     from cocoindex_code.server import main
 
     home = tmp_path / "home"
-    (home / ".cocoindex_code").mkdir(parents=True)
-    (home / ".cocoindex_code" / "global_settings.yml").write_text(
+    (home / SETTINGS_DIR_NAME).mkdir(parents=True)
+    (home / SETTINGS_DIR_NAME / "global_settings.yml").write_text(
         "embedding:\n  model: test\n  provider: litellm\n"
     )
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
-    monkeypatch.delenv("COCOINDEX_CODE_DIR", raising=False)
-    monkeypatch.setenv("COCOINDEX_CODE_ROOT_PATH", str(home))
+    monkeypatch.delenv(ENV_DIR, raising=False)
+    monkeypatch.setenv(ENV_ROOT_PATH, str(home))
     monkeypatch.chdir(home)
-    monkeypatch.setattr("sys.argv", ["cocoindex-code", "index"])
+    monkeypatch.setattr("sys.argv", [APP_NAME, "index"])
     indexed: list[str] = []
 
     def _index(root: str, **_kwargs: object) -> IndexResponse:
@@ -201,5 +202,5 @@ def test_legacy_entry_honors_explicit_root_path_at_user_settings_root(
 
     main()
 
-    assert (home / ".cocoindex_code" / "settings.yml").is_file()
+    assert (home / SETTINGS_DIR_NAME / "settings.yml").is_file()
     assert indexed == [str(home.resolve())]

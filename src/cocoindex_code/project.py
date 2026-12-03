@@ -1,5 +1,7 @@
 """Project management: wraps a CocoIndex Environment + App."""
 
+# Modified in this fork: names come from _identity.py.
+
 from __future__ import annotations
 
 import asyncio
@@ -15,6 +17,7 @@ from typing import Any, ParamSpec, TypeVar
 import cocoindex as coco
 from cocoindex.connectors import sqlite as coco_sqlite
 
+from ._identity import SETTINGS_DIR_NAME
 from .chunking import CHUNKER_REGISTRY, LoadedChunker
 from .indexer import indexer_main
 from .protocol import (
@@ -337,7 +340,7 @@ class Project:
             clear_mps_cache_after_index: Whether to release unused MPS allocator
                 memory in CocoIndex's GPU subprocess after each index run.
         """
-        settings_dir = project_root / ".cocoindex_code"
+        settings_dir = project_root / SETTINGS_DIR_NAME
         settings_dir.mkdir(parents=True, exist_ok=True)
 
         db_dir = resolve_db_dir(project_root)

@@ -15,6 +15,7 @@ from cocoindex.connectors import sqlite as coco_sqlite
 from conftest import StubEmbedder
 from example_toml_chunker import toml_chunker
 
+from cocoindex_code._identity import SETTINGS_DIR_NAME
 from cocoindex_code.chunking import (
     CHUNKER_REGISTRY,
     Chunk,
@@ -39,7 +40,9 @@ async def _index_project(
 
     These tests index once, so the spec and module hash only have to exist.
     """
-    settings = ProjectSettings(include_patterns=["**/*.*"], exclude_patterns=["**/.cocoindex_code"])
+    settings = ProjectSettings(
+        include_patterns=["**/*.*"], exclude_patterns=[f"**/{SETTINGS_DIR_NAME}"]
+    )
     from cocoindex_code.settings import save_project_settings
 
     save_project_settings(project_root, settings)
@@ -59,7 +62,7 @@ async def _index_project(
 
 def _query_chunks(project_root: Path) -> list[dict[str, Any]]:
     """Read all stored chunks from the target SQLite database."""
-    db_path = project_root / ".cocoindex_code" / "target_sqlite.db"
+    db_path = project_root / SETTINGS_DIR_NAME / "target_sqlite.db"
     conn = coco_sqlite.connect(str(db_path), load_vec=True)
     try:
         with conn.readonly() as db:

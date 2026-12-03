@@ -30,6 +30,7 @@ from cocoindex_code._daemon_paths import (
     daemon_pid_path,
     daemon_runtime_dir,
 )
+from cocoindex_code._identity import COMMAND, ENV_DAEMON_SUPERVISED, ENV_DIR
 from cocoindex_code._version import __version__
 from cocoindex_code.cli import app
 from cocoindex_code.client import start_daemon, stop_daemon
@@ -55,7 +56,7 @@ def calculate_fibonacci(n: int) -> int:
 def e2e_daemon() -> Iterator[tuple[str, Path]]:
     """Start a real daemon subprocess and return (sock_path, project_dir).
 
-    Uses COCOINDEX_CODE_DIR env var so the subprocess uses the temp directory.
+    Uses COCOINDEX_DOC_DIR env var so the subprocess uses the temp directory.
     """
     # Use a short temp dir to stay within AF_UNIX path limit
     base_dir = Path(tempfile.mkdtemp(prefix="ccc_e2e_"))
@@ -64,8 +65,8 @@ def e2e_daemon() -> Iterator[tuple[str, Path]]:
     (project_dir / "main.py").write_text(SAMPLE_PY)
 
     # Set env var BEFORE calling any daemon/settings functions
-    old_env = os.environ.get("COCOINDEX_CODE_DIR")
-    os.environ["COCOINDEX_CODE_DIR"] = str(base_dir)
+    old_env = os.environ.get(ENV_DIR)
+    os.environ[ENV_DIR] = str(base_dir)
 
     try:
         save_user_settings(make_test_user_settings())
@@ -92,9 +93,9 @@ def e2e_daemon() -> Iterator[tuple[str, Path]]:
     finally:
         stop_daemon()
         if old_env is None:
-            os.environ.pop("COCOINDEX_CODE_DIR", None)
+            os.environ.pop(ENV_DIR, None)
         else:
-            os.environ["COCOINDEX_CODE_DIR"] = old_env
+            os.environ[ENV_DIR] = old_env
 
 
 def test_daemon_subprocess_starts(e2e_daemon: tuple[str, Path]) -> None:
@@ -126,7 +127,7 @@ def test_index_and_search_via_client(e2e_daemon: tuple[str, Path]) -> None:
 
 
 def test_daemon_starts_in_no_settings_mode_without_global_settings() -> None:
-    """Daemon started against an empty COCOINDEX_CODE_DIR should come up without
+    """Daemon started against an empty COCOINDEX_DOC_DIR should come up without
     creating ``global_settings.yml``. The file stays absent; the handshake reports
     ``mtime=None``. Project requests are rejected with a clear "run `ccc init`" error.
     """
@@ -135,8 +136,8 @@ def test_daemon_starts_in_no_settings_mode_without_global_settings() -> None:
     from cocoindex_code.settings import user_settings_path
 
     base_dir = Path(tempfile.mkdtemp(prefix="ccc_nosettings_"))
-    old_env = os.environ.get("COCOINDEX_CODE_DIR")
-    os.environ["COCOINDEX_CODE_DIR"] = str(base_dir)
+    old_env = os.environ.get(ENV_DIR)
+    os.environ[ENV_DIR] = str(base_dir)
 
     try:
         assert not user_settings_path().is_file()
@@ -180,13 +181,13 @@ def test_daemon_starts_in_no_settings_mode_without_global_settings() -> None:
         from cocoindex_code.protocol import ErrorResponse
 
         assert isinstance(resp, ErrorResponse)
-        assert "ccc init" in resp.message
+        assert f"{COMMAND} init" in resp.message
     finally:
         _stop()
         if old_env is None:
-            os.environ.pop("COCOINDEX_CODE_DIR", None)
+            os.environ.pop(ENV_DIR, None)
         else:
-            os.environ["COCOINDEX_CODE_DIR"] = old_env
+            os.environ[ENV_DIR] = old_env
 
 
 # ---------------------------------------------------------------------------
@@ -200,8 +201,8 @@ def started_daemons(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[subprocess
     the daemon processes the client starts there, which teardown kills if
     they are still running.
     """
-    monkeypatch.setenv("COCOINDEX_CODE_DIR", tempfile.mkdtemp(prefix="ccc_start_"))
-    monkeypatch.delenv("COCOINDEX_CODE_DAEMON_SUPERVISED", raising=False)
+    monkeypatch.setenv(ENV_DIR, tempfile.mkdtemp(prefix="ccc_start_"))
+    monkeypatch.delenv(ENV_DAEMON_SUPERVISED, raising=False)
     monkeypatch.setattr(client, "_daemon_ensured", False)
     monkeypatch.setattr(client, "_ensured_daemon_pid", None)
     monkeypatch.setattr(client, "_consecutive_crash_restarts", 0)
@@ -424,10 +425,10 @@ def test_client_stops_waiting_once_the_daemon_it_deferred_to_is_gone(
 def test_daemon_env_response_includes_host_path_mappings(
     e2e_daemon: tuple[str, Path],
 ) -> None:
-    """``client.daemon_env`` surfaces the parsed COCOINDEX_CODE_HOST_PATH_MAPPING."""
+    """``client.daemon_env`` surfaces the parsed COCOINDEX_DOC_HOST_PATH_MAPPING."""
     _, _project_dir = e2e_daemon
 
-    # The session daemon was started without COCOINDEX_CODE_HOST_PATH_MAPPING,
+    # The session daemon was started without COCOINDEX_DOC_HOST_PATH_MAPPING,
     # so this just verifies the field is exposed on the wire and defaults to empty.
     resp = client.daemon_env()
     assert hasattr(resp, "host_path_mappings")

@@ -1,8 +1,8 @@
-# ccc Settings
+# ccd Settings
 
-Configuration lives in two YAML files, both created automatically by `ccc init`.
+Configuration lives in two YAML files, both created automatically by `ccd init`.
 
-## User-Level Settings (`~/.cocoindex_code/global_settings.yml`)
+## User-Level Settings (`~/.cocoindex_doc/global_settings.yml`)
 
 Shared across all projects. Controls the embedding model and extra environment variables for the daemon.
 
@@ -91,12 +91,12 @@ For the full list of supported cloud providers and model identifiers, see [LiteL
 Switching embedding models changes vector dimensions — you must re-index after changing the model:
 
 ```bash
-ccc reset && ccc index
+ccd reset && ccd index
 ```
 
-## Project-Level Settings (`<project>/.cocoindex_code/settings.yml`)
+## Project-Level Settings (`<project>/.cocoindex_doc/settings.yml`)
 
-Per-project. Controls which files to index. Created by `ccc init` and automatically added to `.gitignore`.
+Per-project. Controls which files to index. Created by `ccd init` and automatically added to `.gitignore`.
 
 ```yaml
 include_patterns:
@@ -129,4 +129,4 @@ language_overrides:
 
 - To index additional file types, append glob patterns to `include_patterns` (e.g. `"**/*.proto"`).
 - To exclude a directory, append to `exclude_patterns` (e.g. `"**/generated"`).
-- After editing, run `ccc index` to re-index with the new settings.
+- After editing, run `ccd index` to re-index with the new settings.

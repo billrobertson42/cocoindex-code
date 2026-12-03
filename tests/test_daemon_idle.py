@@ -29,6 +29,12 @@ from cocoindex_code._daemon_paths import (
     daemon_pid_path,
     read_last_exit_marker,
 )
+from cocoindex_code._identity import (
+    COMMAND,
+    ENV_DAEMON_SUPERVISED,
+    ENV_DIR,
+    install_with_extra_hint,
+)
 from cocoindex_code._version import __version__
 from cocoindex_code.daemon import IdleReaper
 from cocoindex_code.protocol import (
@@ -137,9 +143,9 @@ async def test_heartbeat_loop_can_be_disabled(monkeypatch: pytest.MonkeyPatch) -
 
 @pytest.fixture()
 def idle_env(monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Point COCOINDEX_CODE_DIR at a fresh short temp dir (AF_UNIX path limit)."""
+    """Point COCOINDEX_DOC_DIR at a fresh short temp dir (AF_UNIX path limit)."""
     base_dir = Path(tempfile.mkdtemp(prefix="ccc_idle_"))
-    monkeypatch.setenv("COCOINDEX_CODE_DIR", str(base_dir))
+    monkeypatch.setenv(ENV_DIR, str(base_dir))
     return base_dir
 
 
@@ -361,9 +367,9 @@ def test_handshake_reports_missing_local_embeddings(
     save_user_settings(make_test_user_settings())  # provider: sentence-transformers
     monkeypatch.setattr(dm, "is_sentence_transformers_installed", lambda: installed)
     if supervised:
-        monkeypatch.setenv("COCOINDEX_CODE_DAEMON_SUPERVISED", "1")
+        monkeypatch.setenv(ENV_DAEMON_SUPERVISED, "1")
     else:
-        monkeypatch.delenv("COCOINDEX_CODE_DAEMON_SUPERVISED", raising=False)
+        monkeypatch.delenv(ENV_DAEMON_SUPERVISED, raising=False)
 
     thread, sock_path = _start_daemon_thread(idle_timeout_s=60, idle_check_interval_s=60)
     try:
@@ -379,11 +385,12 @@ def test_handshake_reports_missing_local_embeddings(
             assert st_warnings == []
         elif supervised:
             assert len(st_warnings) == 1
-            assert "cocoindex/cocoindex-code:full" in st_warnings[0]
-            assert "ccc daemon restart" not in st_warnings[0]
+            assert "where your supervisor runs" in st_warnings[0]
+            assert install_with_extra_hint("full") in st_warnings[0]
+            assert f"{COMMAND} daemon restart" not in st_warnings[0]
         else:
             assert len(st_warnings) == 1
-            assert "ccc daemon restart" in st_warnings[0]
+            assert f"{COMMAND} daemon restart" in st_warnings[0]
     finally:
         _stop_daemon_thread(thread, sock_path)
 

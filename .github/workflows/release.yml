@@ -24,6 +24,9 @@ on:
 permissions:
   contents: read
 
+# Modified in this fork (cocoindex-doc): the fork is not published to PyPI, the
+# MCP registry or a container registry, so every publish job is gated to
+# upstream's repository. In the fork a release only builds the distribution.
 jobs:
   build:
     name: Build distribution
@@ -52,7 +55,7 @@ jobs:
 
   publish-to-testpypi:
     name: Publish to TestPyPI
-    if: github.event_name == 'workflow_dispatch' && inputs.test_pypi_only
+    if: github.repository == 'cocoindex-io/cocoindex-code' && github.event_name == 'workflow_dispatch' && inputs.test_pypi_only
     needs:
       - build
     runs-on: ubuntu-latest
@@ -75,7 +78,7 @@ jobs:
 
   publish-to-pypi:
     name: Publish to PyPI
-    if: github.event_name == 'release'
+    if: github.repository == 'cocoindex-io/cocoindex-code' && github.event_name == 'release'
     needs:
       - build
     runs-on: ubuntu-latest
@@ -130,7 +133,7 @@ jobs:
     # version it cannot parse as "latest".
     if: >-
       ${{
-        !cancelled() && !failure() && (
+        github.repository == 'cocoindex-io/cocoindex-code' && !cancelled() && !failure() && (
           (github.event_name == 'release' && !github.event.release.prerelease)
           || (github.event_name == 'workflow_dispatch' && inputs.mcp_registry_version != '')
         )
@@ -232,7 +235,7 @@ jobs:
     name: Build & push Docker image (${{ matrix.variant }})
     # Runs on real releases, and on manual dispatch with `test_docker=true`
     # for verifying registry credentials before the first release.
-    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.test_docker)
+    if: github.repository == 'cocoindex-io/cocoindex-code' && (github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.test_docker))
     runs-on: ubuntu-latest
     environment:
       name: docker-hub

@@ -1,5 +1,7 @@
 """YAML settings schema, loading, saving, and path helpers."""
 
+# Modified in this fork: names come from _identity.py.
+
 from __future__ import annotations
 
 import os
@@ -8,6 +10,16 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import yaml as _yaml
+
+from ._identity import (
+    COMMAND,
+    DISPLAY_NAME,
+    ENV_DB_PATH_MAPPING,
+    ENV_DIR,
+    ENV_HOST_PATH_MAPPING,
+    SETTINGS_DIR_NAME,
+    UPSTREAM_SETTINGS_DIR_NAME,
+)
 
 if TYPE_CHECKING:
     from pathspec import GitIgnoreSpec
@@ -86,7 +98,8 @@ DEFAULT_EXCLUDED_PATTERNS: list[str] = [
     "**/dist",  # Distribution directories
     "**/vendor/*.*/*",  # Go vendor directory (domain-based paths)
     "**/vendor/*",  # PHP vendor directory
-    "**/.cocoindex_code",  # Our own index directory
+    f"**/{SETTINGS_DIR_NAME}",  # Our own index directory
+    f"**/{UPSTREAM_SETTINGS_DIR_NAME}",  # Upstream cocoindex-code's index directory
 ]
 
 # ---------------------------------------------------------------------------
@@ -188,12 +201,12 @@ def default_project_settings() -> ProjectSettings:
 # Path helpers
 # ---------------------------------------------------------------------------
 
-_SETTINGS_DIR_NAME = ".cocoindex_code"
+_SETTINGS_DIR_NAME = SETTINGS_DIR_NAME
 _SETTINGS_FILE_NAME = "settings.yml"  # project-level
 _USER_SETTINGS_FILE_NAME = "global_settings.yml"  # user-level
 
-_ENV_DB_PATH_MAPPING = "COCOINDEX_CODE_DB_PATH_MAPPING"
-_ENV_HOST_PATH_MAPPING = "COCOINDEX_CODE_HOST_PATH_MAPPING"
+_ENV_DB_PATH_MAPPING = ENV_DB_PATH_MAPPING
+_ENV_HOST_PATH_MAPPING = ENV_HOST_PATH_MAPPING
 
 
 @dataclass
@@ -338,7 +351,7 @@ def user_settings_dir() -> Path:
 
     Respects ``COCOINDEX_CODE_DIR`` env var for overriding the base directory.
     """
-    override = os.environ.get("COCOINDEX_CODE_DIR")
+    override = os.environ.get(ENV_DIR)
     if override:
         return Path(override)
     return Path.home() / _SETTINGS_DIR_NAME
@@ -371,11 +384,11 @@ def auto_init_refusal(directory: Path) -> str | None:
         return None
     shown = format_path_for_display(directory)
     return (
-        f"{shown} has no project settings, and ccc does not create them there"
-        f" automatically: its {_SETTINGS_DIR_NAME} directory is ccc's user settings"
+        f"{shown} has no project settings, and {COMMAND} does not create them there"
+        f" automatically: its {_SETTINGS_DIR_NAME} directory is {COMMAND}'s user settings"
         " directory, so a project there would cover every directory below it."
-        " Run ccc from inside a project instead. To index all of"
-        f" {shown}, run `ccc init` there."
+        f" Run {COMMAND} from inside a project instead. To index all of"
+        f" {shown}, run `{COMMAND} init` there."
     )
 
 
@@ -395,10 +408,10 @@ def user_settings_root_note(root: Path, start: Path) -> str | None:
     shown_root = format_path_for_display(root)
     shown_repo = format_path_for_display(repo)
     return (
-        f"{shown_repo} has no ccc project of its own, so the project in use is"
-        f" {shown_root}, whose .cocoindex_code directory is also ccc's user settings"
-        f" directory. If {shown_root} is not meant to be a project, run"
-        f" `ccc reset --all` there, then `ccc init` in {shown_repo}."
+        f"{shown_repo} has no {COMMAND} project of its own, so the project in use is"
+        f" {shown_root}, whose {_SETTINGS_DIR_NAME} directory is also {COMMAND}'s user"
+        f" settings directory. If {shown_root} is not meant to be a project, run"
+        f" `{COMMAND} reset --all` there, then `{COMMAND} init` in {shown_repo}."
     )
 
 
@@ -677,8 +690,8 @@ def save_user_settings(settings: UserSettings) -> Path:
 
 
 _INITIAL_HEADER = (
-    "# CocoIndex Code — global settings.\n"
-    "# After editing this file, run `ccc doctor` to verify your configuration.\n"
+    f"# {DISPLAY_NAME} — global settings.\n"
+    f"# After editing this file, run `{COMMAND} doctor` to verify your configuration.\n"
     "\n"
 )
 

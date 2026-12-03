@@ -5,6 +5,8 @@ performs the version handshake, sends one request, reads the response(s),
 and closes.  There is no persistent connection object.
 """
 
+# Modified in this fork: names come from _identity.py.
+
 from __future__ import annotations
 
 import logging
@@ -32,6 +34,7 @@ from ._daemon_paths import (
     socket_identity,
     unlink_socket_if_owned,
 )
+from ._identity import APP_NAME, COMMAND, ENV_DAEMON_SUPERVISED
 from ._version import __version__
 from .protocol import (
     DaemonEnvRequest,
@@ -126,7 +129,7 @@ def _is_daemon_supervised() -> bool:
     daemon respawn. The client in that mode calls ``stop_daemon`` but never
     ``start_daemon`` — it just waits for the socket to reappear.
     """
-    return os.environ.get("COCOINDEX_CODE_DAEMON_SUPERVISED") == "1"
+    return os.environ.get(ENV_DAEMON_SUPERVISED) == "1"
 
 
 def _connect_and_handshake() -> Connection:
@@ -221,13 +224,12 @@ def _handle_vanished_daemon() -> None:
     _consecutive_crash_restarts += 1
     if _consecutive_crash_restarts >= _MAX_CONSECUTIVE_CRASH_RESTARTS:
         raise RuntimeError(
-            f"cocoindex-code daemon crashed {_consecutive_crash_restarts} times in a row; "
+            f"{APP_NAME} daemon crashed {_consecutive_crash_restarts} times in a row; "
             f"not restarting it again. Check the daemon log ({daemon_log_path()}) "
-            "or run `ccc doctor`."
+            f"or run `{COMMAND} doctor`."
         )
     print_warning(
-        "cocoindex-code daemon exited unexpectedly; restarting. "
-        f"See {daemon_log_path()} for details."
+        f"{APP_NAME} daemon exited unexpectedly; restarting. See {daemon_log_path()} for details."
     )
 
 
@@ -621,7 +623,7 @@ def start_daemon() -> subprocess.Popen[bytes]:
 def _find_ccc_executable() -> str | None:
     """Find the ccc executable in PATH or the same directory as python."""
     python_dir = Path(sys.executable).parent
-    names = ["ccc.exe", "ccc"] if sys.platform == "win32" else ["ccc"]
+    names = [f"{COMMAND}.exe", COMMAND] if sys.platform == "win32" else [COMMAND]
     for name in names:
         ccc = python_dir / name
         if ccc.exists():

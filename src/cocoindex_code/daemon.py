@@ -1,5 +1,7 @@
 """Daemon process: listener loop, project registry, request dispatch."""
 
+# Modified in this fork: names come from _identity.py.
+
 from __future__ import annotations
 
 import asyncio
@@ -37,6 +39,7 @@ from ._daemon_paths import (
     unlink_socket_if_owned,
     write_last_exit_marker,
 )
+from ._identity import APP_NAME, COMMAND, ENV_DAEMON_SUPERVISED, install_with_extra_hint
 from ._version import __version__
 from .chunking import LoadedChunker
 from .embedder_params import resolve_embedder_params
@@ -197,7 +200,7 @@ class ProjectRegistry:
         """Get or create a Project for the given root. Lazy initialization."""
         if self._embedder is None:
             raise RuntimeError(
-                "Daemon has no global settings loaded. Run `ccc init` to set up cocoindex-code."
+                f"Daemon has no global settings loaded. Run `{COMMAND} init` to set up {APP_NAME}."
             )
         if project_root not in self._projects:
             root = Path(project_root)
@@ -447,7 +450,7 @@ async def _check_model(
             name=name,
             ok=False,
             details=[],
-            errors=["Daemon has no global settings loaded. Run `ccc init` to set up."],
+            errors=[f"Daemon has no global settings loaded. Run `{COMMAND} init` to set up."],
         )
     result = await check_embedding(embedder, params)
     params_detail = f"params: {params}" if params else "params: {} (no extra kwargs)"
@@ -841,7 +844,7 @@ def run_daemon(
         clear_mps_cache_after_index = False
         handshake_warnings: list[str] = []
         missing_local_embeddings = False
-        supervised = os.environ.get("COCOINDEX_CODE_DAEMON_SUPERVISED") == "1"
+        supervised = os.environ.get(ENV_DAEMON_SUPERVISED) == "1"
         daemon_settings = DaemonSettings()
         if user_settings_path().is_file():
             user_settings = load_user_settings()
@@ -853,13 +856,14 @@ def run_daemon(
             if missing_local_embeddings:
                 if supervised:
                     fix = (
-                        "Install `cocoindex-code[full]` where your supervisor runs the "
-                        "daemon (for Docker, use the `cocoindex/cocoindex-code:full` image)."
+                        f"Install {APP_NAME} with the full extra where your supervisor "
+                        f"runs the daemon: {install_with_extra_hint('full')}."
                     )
                 else:
                     fix = (
-                        "Install `cocoindex-code[full]` in the environment you use for ccc, "
-                        "then run `ccc daemon restart` from that environment."
+                        f"Install {APP_NAME} with the full extra in the environment you use for "
+                        f"{COMMAND} ({install_with_extra_hint('full')}), then run "
+                        f"`{COMMAND} daemon restart` from that environment."
                     )
                 handshake_warnings.append(f"The daemon is missing sentence-transformers. {fix}")
             settings_env_keys = list(user_settings.envs.keys())

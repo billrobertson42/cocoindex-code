@@ -8,6 +8,14 @@ from pathlib import Path
 import pytest
 
 from cocoindex_code import cli
+from cocoindex_code._identity import (
+    COMMAND,
+    DISPLAY_NAME,
+    ENV_DIR,
+    ENV_HOST_CWD,
+    ENV_HOST_PATH_MAPPING,
+    SETTINGS_DIR_NAME,
+)
 from cocoindex_code.cli import (
     add_to_gitignore,
     remove_from_gitignore,
@@ -49,8 +57,8 @@ def test_print_search_results_replaces_unencodable_console_characters(
 
 def test_require_project_root_success(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     project = tmp_path / "project"
-    (project / ".cocoindex_code").mkdir(parents=True)
-    (project / ".cocoindex_code" / "settings.yml").write_text("include_patterns: []")
+    (project / SETTINGS_DIR_NAME).mkdir(parents=True)
+    (project / SETTINGS_DIR_NAME / "settings.yml").write_text("include_patterns: []")
     subdir = project / "src"
     subdir.mkdir()
     monkeypatch.chdir(subdir)
@@ -60,7 +68,7 @@ def test_require_project_root_success(tmp_path: Path, monkeypatch: pytest.Monkey
     (settings_dir / "global_settings.yml").write_text(
         "embedding:\n  model: test\n  provider: litellm\n"
     )
-    monkeypatch.setenv("COCOINDEX_CODE_DIR", str(settings_dir))
+    monkeypatch.setenv(ENV_DIR, str(settings_dir))
     assert require_project_root() == project
 
 
@@ -76,7 +84,7 @@ def test_require_project_root_exits_when_not_initialized(
     (settings_dir / "global_settings.yml").write_text(
         "embedding:\n  model: test\n  provider: litellm\n"
     )
-    monkeypatch.setenv("COCOINDEX_CODE_DIR", str(settings_dir))
+    monkeypatch.setenv(ENV_DIR, str(settings_dir))
     from click.exceptions import Exit
 
     with pytest.raises(Exit):
@@ -97,11 +105,11 @@ def test_require_project_root_auto_init_at_git_root(
     (settings_dir / "global_settings.yml").write_text(
         "embedding:\n  model: test\n  provider: litellm\n"
     )
-    monkeypatch.setenv("COCOINDEX_CODE_DIR", str(settings_dir))
+    monkeypatch.setenv(ENV_DIR, str(settings_dir))
 
     assert require_project_root(auto_init=True) == repo
-    assert (repo / ".cocoindex_code" / "settings.yml").is_file()
-    assert "/.cocoindex_code/" in (repo / ".gitignore").read_text()
+    assert (repo / SETTINGS_DIR_NAME / "settings.yml").is_file()
+    assert f"/{SETTINGS_DIR_NAME}/" in (repo / ".gitignore").read_text()
     assert "Created project settings" in capsys.readouterr().out
 
 
@@ -117,10 +125,10 @@ def test_require_project_root_auto_init_falls_back_to_cwd(
     (settings_dir / "global_settings.yml").write_text(
         "embedding:\n  model: test\n  provider: litellm\n"
     )
-    monkeypatch.setenv("COCOINDEX_CODE_DIR", str(settings_dir))
+    monkeypatch.setenv(ENV_DIR, str(settings_dir))
 
     assert require_project_root(auto_init=True) == standalone
-    assert (standalone / ".cocoindex_code" / "settings.yml").is_file()
+    assert (standalone / SETTINGS_DIR_NAME / "settings.yml").is_file()
 
 
 def test_require_project_root_auto_init_global_settings_non_tty_errors(
@@ -131,13 +139,13 @@ def test_require_project_root_auto_init_global_settings_non_tty_errors(
     standalone = tmp_path / "standalone"
     standalone.mkdir()
     monkeypatch.chdir(standalone)
-    monkeypatch.setenv("COCOINDEX_CODE_DIR", str(tmp_path / "no_ccc_home"))
+    monkeypatch.setenv(ENV_DIR, str(tmp_path / "no_ccc_home"))
     monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: False)
     from click.exceptions import Exit
 
     with pytest.raises(Exit):
         require_project_root(auto_init=True)
-    assert not (standalone / ".cocoindex_code").exists()
+    assert not (standalone / SETTINGS_DIR_NAME).exists()
 
 
 def test_require_project_root_auto_init_global_settings_tty_runs_init_setup(
@@ -149,7 +157,7 @@ def test_require_project_root_auto_init_global_settings_tty_runs_init_setup(
     standalone.mkdir()
     monkeypatch.chdir(standalone)
     settings_dir = tmp_path / "ccc_home"
-    monkeypatch.setenv("COCOINDEX_CODE_DIR", str(settings_dir))
+    monkeypatch.setenv(ENV_DIR, str(settings_dir))
     monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True)
 
     def fake_setup(litellm_model_flag: str | None) -> None:
@@ -162,7 +170,7 @@ def test_require_project_root_auto_init_global_settings_tty_runs_init_setup(
 
     assert require_project_root(auto_init=True) == standalone
     assert (settings_dir / "global_settings.yml").is_file()
-    assert (standalone / ".cocoindex_code" / "settings.yml").is_file()
+    assert (standalone / SETTINGS_DIR_NAME / "settings.yml").is_file()
 
 
 def test_resolve_default_path_from_subdirectory(
@@ -209,8 +217,8 @@ def test_add_to_gitignore_creates_file(tmp_path: Path) -> None:
     gitignore = tmp_path / ".gitignore"
     assert gitignore.is_file()
     content = gitignore.read_text()
-    assert "# CocoIndex Code (ccc)" in content
-    assert "/.cocoindex_code/" in content
+    assert f"# {DISPLAY_NAME} ({COMMAND})" in content
+    assert f"/{SETTINGS_DIR_NAME}/" in content
 
 
 def test_add_to_gitignore_appends_to_existing(tmp_path: Path) -> None:
@@ -220,16 +228,16 @@ def test_add_to_gitignore_appends_to_existing(tmp_path: Path) -> None:
     add_to_gitignore(tmp_path)
     content = gitignore.read_text()
     assert "*.pyc" in content
-    assert "/.cocoindex_code/" in content
+    assert f"/{SETTINGS_DIR_NAME}/" in content
 
 
 def test_add_to_gitignore_idempotent(tmp_path: Path) -> None:
     (tmp_path / ".git").mkdir()
     gitignore = tmp_path / ".gitignore"
-    gitignore.write_text("/.cocoindex_code/\n")
+    gitignore.write_text(f"/{SETTINGS_DIR_NAME}/\n")
     add_to_gitignore(tmp_path)
     content = gitignore.read_text()
-    assert content.count("/.cocoindex_code/") == 1
+    assert content.count(f"/{SETTINGS_DIR_NAME}/") == 1
 
 
 def test_add_to_gitignore_skips_when_no_git(tmp_path: Path) -> None:
@@ -239,11 +247,13 @@ def test_add_to_gitignore_skips_when_no_git(tmp_path: Path) -> None:
 
 def test_remove_from_gitignore(tmp_path: Path) -> None:
     gitignore = tmp_path / ".gitignore"
-    gitignore.write_text("*.pyc\n# CocoIndex Code (ccc)\n/.cocoindex_code/\n__pycache__/\n")
+    gitignore.write_text(
+        f"*.pyc\n# {DISPLAY_NAME} ({COMMAND})\n/{SETTINGS_DIR_NAME}/\n__pycache__/\n"
+    )
     remove_from_gitignore(tmp_path)
     content = gitignore.read_text()
-    assert "/.cocoindex_code/" not in content
-    assert "# CocoIndex Code (ccc)" not in content
+    assert f"/{SETTINGS_DIR_NAME}/" not in content
+    assert f"# {DISPLAY_NAME} ({COMMAND})" not in content
     assert "*.pyc" in content
     assert "__pycache__/" in content
 
@@ -257,14 +267,14 @@ def test_remove_from_gitignore_no_entry(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# COCOINDEX_CODE_HOST_CWD callback
+# COCOINDEX_DOC_HOST_CWD callback
 # ---------------------------------------------------------------------------
 
 
 def test_apply_host_cwd_chdirs_to_mapped_path(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """When COCOINDEX_CODE_HOST_CWD is set and matches the mapping, chdir to container form."""
+    """When COCOINDEX_DOC_HOST_CWD is set and matches the mapping, chdir to container form."""
     from cocoindex_code.cli import _apply_host_cwd
     from cocoindex_code.settings import _reset_host_path_mapping_cache
 
@@ -274,8 +284,8 @@ def test_apply_host_cwd_chdirs_to_mapped_path(
     host.mkdir()
 
     _reset_host_path_mapping_cache()
-    monkeypatch.setenv("COCOINDEX_CODE_HOST_PATH_MAPPING", f"{container}={host}")
-    monkeypatch.setenv("COCOINDEX_CODE_HOST_CWD", str(host / "proj" / "src"))
+    monkeypatch.setenv(ENV_HOST_PATH_MAPPING, f"{container}={host}")
+    monkeypatch.setenv(ENV_HOST_CWD, str(host / "proj" / "src"))
 
     _apply_host_cwd()
 
@@ -289,17 +299,17 @@ def test_apply_host_cwd_chdirs_to_mapped_path(
 def test_apply_host_cwd_warns_on_invalid_path(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """An invalid COCOINDEX_CODE_HOST_CWD emits a warning but doesn't abort."""
+    """An invalid COCOINDEX_DOC_HOST_CWD emits a warning but doesn't abort."""
     from cocoindex_code.cli import _apply_host_cwd
 
     original_cwd = Path.cwd()
-    monkeypatch.setenv("COCOINDEX_CODE_HOST_CWD", "/nonexistent/path/xyz")
-    monkeypatch.delenv("COCOINDEX_CODE_HOST_PATH_MAPPING", raising=False)
+    monkeypatch.setenv(ENV_HOST_CWD, "/nonexistent/path/xyz")
+    monkeypatch.delenv(ENV_HOST_PATH_MAPPING, raising=False)
 
     _apply_host_cwd()
 
     captured = capsys.readouterr()
-    assert "COCOINDEX_CODE_HOST_CWD" in captured.err
+    assert ENV_HOST_CWD in captured.err
     assert "/nonexistent/path/xyz" in captured.err
     # cwd should be unchanged since chdir failed.
     assert Path.cwd() == original_cwd
@@ -308,11 +318,11 @@ def test_apply_host_cwd_warns_on_invalid_path(
 def test_apply_host_cwd_noop_when_unset(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """With COCOINDEX_CODE_HOST_CWD unset, the callback is a silent no-op."""
+    """With COCOINDEX_DOC_HOST_CWD unset, the callback is a silent no-op."""
     from cocoindex_code.cli import _apply_host_cwd
 
     original_cwd = Path.cwd()
-    monkeypatch.delenv("COCOINDEX_CODE_HOST_CWD", raising=False)
+    monkeypatch.delenv(ENV_HOST_CWD, raising=False)
 
     _apply_host_cwd()
 
@@ -348,7 +358,7 @@ def test_version_works_outside_a_project(tmp_path: Path, monkeypatch: pytest.Mon
     standalone = tmp_path / "not-a-project"
     standalone.mkdir()
     monkeypatch.chdir(standalone)
-    monkeypatch.setenv("COCOINDEX_CODE_DIR", str(tmp_path / "no-such-home"))
+    monkeypatch.setenv(ENV_DIR, str(tmp_path / "no-such-home"))
 
     result = CliRunner().invoke(app, ["version"], catch_exceptions=False)
 
@@ -372,21 +382,21 @@ def _write_global_settings(user_dir: Path) -> None:
 def fake_home_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A non-git HOME holding the user settings dir (default layout), cwd set to it."""
     home = tmp_path / "home"
-    _write_global_settings(home / ".cocoindex_code")
+    _write_global_settings(home / SETTINGS_DIR_NAME)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
-    monkeypatch.delenv("COCOINDEX_CODE_DIR", raising=False)
+    monkeypatch.delenv(ENV_DIR, raising=False)
     monkeypatch.chdir(home)
     return home
 
 
 @pytest.fixture()
 def docker_like_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """``COCOINDEX_CODE_DIR=/x/.cocoindex_code`` with ``/x`` a git repo (Docker layout)."""
+    """``COCOINDEX_DOC_DIR=/x/.cocoindex_doc`` with ``/x`` a git repo (Docker layout)."""
     x = tmp_path / "workspace"
     (x / ".git").mkdir(parents=True)
-    _write_global_settings(x / ".cocoindex_code")
-    monkeypatch.setenv("COCOINDEX_CODE_DIR", str(x / ".cocoindex_code"))
+    _write_global_settings(x / SETTINGS_DIR_NAME)
+    monkeypatch.setenv(ENV_DIR, str(x / SETTINGS_DIR_NAME))
     monkeypatch.setenv("HOME", str(tmp_path / "elsewhere"))
     monkeypatch.setenv("USERPROFILE", str(tmp_path / "elsewhere"))
     return x
@@ -411,7 +421,7 @@ def test_index_does_not_auto_init_user_settings_root(
     assert result.exit_code == 1
     assert "user settings directory" in result.output
     assert str(fake_home_cli) in result.output
-    assert not (fake_home_cli / ".cocoindex_code" / "settings.yml").exists()
+    assert not (fake_home_cli / SETTINGS_DIR_NAME / "settings.yml").exists()
 
 
 def test_index_does_not_auto_init_git_root_holding_user_settings_dir(
@@ -430,8 +440,8 @@ def test_index_does_not_auto_init_git_root_holding_user_settings_dir(
     assert result.exit_code == 1
     assert str(docker_like_root) in result.output
     assert str(sub) not in result.output
-    assert not (docker_like_root / ".cocoindex_code" / "settings.yml").exists()
-    assert not (sub / ".cocoindex_code").exists()
+    assert not (docker_like_root / SETTINGS_DIR_NAME / "settings.yml").exists()
+    assert not (sub / SETTINGS_DIR_NAME).exists()
 
 
 def test_auto_init_refusal_comes_before_interactive_model_setup(
@@ -440,7 +450,7 @@ def test_auto_init_refusal_comes_before_interactive_model_setup(
     """First run on a machine, from $HOME, on a TTY: refuse before prompting for a model."""
     from click.exceptions import Exit
 
-    (fake_home_cli / ".cocoindex_code" / "global_settings.yml").unlink()
+    (fake_home_cli / SETTINGS_DIR_NAME / "global_settings.yml").unlink()
     monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True)
 
     def _no_prompt(_model: str | None) -> None:
@@ -450,7 +460,7 @@ def test_auto_init_refusal_comes_before_interactive_model_setup(
 
     with pytest.raises(Exit):
         require_project_root(auto_init=True)
-    assert not (fake_home_cli / ".cocoindex_code" / "settings.yml").exists()
+    assert not (fake_home_cli / SETTINGS_DIR_NAME / "settings.yml").exists()
 
 
 def test_init_initializes_user_settings_root_on_request(
@@ -463,14 +473,14 @@ def test_init_initializes_user_settings_root_on_request(
     result = CliRunner().invoke(cli.app, ["init"])
 
     assert result.exit_code == 0, result.output
-    assert (docker_like_root / ".cocoindex_code" / "settings.yml").is_file()
+    assert (docker_like_root / SETTINGS_DIR_NAME / "settings.yml").is_file()
 
 
 def test_repo_resolving_to_user_settings_root_gets_a_note(
     fake_home_cli: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """A HOME project left by an older auto-init captures every repo below it; say so."""
-    (fake_home_cli / ".cocoindex_code" / "settings.yml").write_text("include_patterns: []\n")
+    (fake_home_cli / SETTINGS_DIR_NAME / "settings.yml").write_text("include_patterns: []\n")
     repo = fake_home_cli / "projects" / "app"
     (repo / ".git").mkdir(parents=True)
     (repo / "src").mkdir()
@@ -479,15 +489,15 @@ def test_repo_resolving_to_user_settings_root_gets_a_note(
     assert require_project_root() == fake_home_cli
 
     err = capsys.readouterr().err
-    assert f"Note: {repo} has no ccc project of its own" in err
-    assert "ccc reset --all" in err
+    assert f"Note: {repo} has no {COMMAND} project of its own" in err
+    assert f"{COMMAND} reset --all" in err
 
 
 def test_project_at_user_settings_root_gets_no_note_from_its_own_repo(
     docker_like_root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """One repo mounted at /workspace and initialized there is not a capture."""
-    (docker_like_root / ".cocoindex_code" / "settings.yml").write_text("include_patterns: []\n")
+    (docker_like_root / SETTINGS_DIR_NAME / "settings.yml").write_text("include_patterns: []\n")
     (docker_like_root / "src").mkdir()
     monkeypatch.chdir(docker_like_root / "src")
 
@@ -502,7 +512,7 @@ def test_reset_all_at_user_settings_root_keeps_user_settings(
     files stay."""
     from typer.testing import CliRunner
 
-    user_dir = fake_home_cli / ".cocoindex_code"
+    user_dir = fake_home_cli / SETTINGS_DIR_NAME
     for name in ("settings.yml", "cocoindex.db", "target_sqlite.db", "daemon.log"):
         (user_dir / name).write_text("x")
     removed: list[str] = []
@@ -523,7 +533,7 @@ def test_index_auto_init_in_repo_below_user_settings_root_still_works(
     monkeypatch.chdir(project)
 
     assert require_project_root(auto_init=True) == project
-    assert (project / ".cocoindex_code" / "settings.yml").is_file()
+    assert (project / SETTINGS_DIR_NAME / "settings.yml").is_file()
 
 
 # ---------------------------------------------------------------------------
@@ -541,8 +551,8 @@ def test_init_auto_populates_known_model(
     """
     from cocoindex_code.settings import EmbeddingSettings, load_user_settings
 
-    user_dir = tmp_path / ".cocoindex_code"
-    monkeypatch.setenv("COCOINDEX_CODE_DIR", str(user_dir))
+    user_dir = tmp_path / SETTINGS_DIR_NAME
+    monkeypatch.setenv(ENV_DIR, str(user_dir))
 
     monkeypatch.setattr(
         cli,
@@ -576,8 +586,8 @@ def test_init_writes_comment_template_for_unknown_model(
         user_settings_path,
     )
 
-    user_dir = tmp_path / ".cocoindex_code"
-    monkeypatch.setenv("COCOINDEX_CODE_DIR", str(user_dir))
+    user_dir = tmp_path / SETTINGS_DIR_NAME
+    monkeypatch.setenv(ENV_DIR, str(user_dir))
 
     monkeypatch.setattr(
         cli,
@@ -607,8 +617,8 @@ def test_init_failed_check_prints_next_steps_and_keeps_settings(
     """
     from cocoindex_code.settings import EmbeddingSettings, user_settings_path
 
-    user_dir = tmp_path / ".cocoindex_code"
-    monkeypatch.setenv("COCOINDEX_CODE_DIR", str(user_dir))
+    user_dir = tmp_path / SETTINGS_DIR_NAME
+    monkeypatch.setenv(ENV_DIR, str(user_dir))
 
     monkeypatch.setattr(
         cli,
@@ -623,7 +633,7 @@ def test_init_failed_check_prints_next_steps_and_keeps_settings(
 
     err = capsys.readouterr().err
     assert "Next steps" in err
-    assert "ccc doctor" in err
+    assert f"{COMMAND} doctor" in err
     # Settings are kept on disk so the user can edit them.
     assert user_settings_path().is_file()
 

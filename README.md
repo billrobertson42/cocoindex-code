@@ -1,3 +1,12 @@
+> [!NOTE]
+> **This is the cocoindex-doc fork** of [cocoindex-code](https://github.com/cocoindex-io/cocoindex-code). The distribution is `cocoindex-doc` and the command is `ccd`; wherever the rest of this README says `ccc`, use `ccd`.
+>
+> - Global settings and daemon files live in `~/.cocoindex_doc/`. Override them with `COCOINDEX_DOC_DIR` and `COCOINDEX_DOC_RUNTIME_DIR`. Every `COCOINDEX_CODE_*` variable below is `COCOINDEX_DOC_*` here.
+> - Per-project settings and the index live in `<project>/.cocoindex_doc/`.
+> - The fork never reads `~/.cocoindex_code/`, `.cocoindex_code/` or `COCOINDEX_CODE_*`, and does not migrate upstream data, so each project is indexed once more. Its daemon never talks to an upstream daemon.
+> - Install it in its own environment (`uv tool install` or `pipx`): both distributions ship the `cocoindex_code` import package.
+> - Pointing the fork's directory variables at upstream's directories is unsupported.
+
 <p align="center">
 <img width="2428" alt="cocoindex code" src="https://github.com/user-attachments/assets/d05961b4-0b7b-42ea-834a-59c3c01717ca" />
 </p>

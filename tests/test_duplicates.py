@@ -13,6 +13,7 @@ from cocoindex.connectors import sqlite
 from typer.testing import CliRunner
 
 from cocoindex_code import _duplicates, cli, settings
+from cocoindex_code._identity import COMMAND, ENV_DIR
 
 # (file_path, language, start_line, end_line, embedding)
 _Row = tuple[str, str, int, int, tuple[float, float]]
@@ -21,7 +22,7 @@ _Row = tuple[str, str, int, int, tuple[float, float]]
 @pytest.fixture
 def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("COCOINDEX_CODE_DIR", str(tmp_path / "user"))
+    monkeypatch.setenv(ENV_DIR, str(tmp_path / "user"))
     settings.save_user_settings(settings.default_user_settings())
     settings.save_project_settings(tmp_path, settings.default_project_settings())
     return tmp_path
@@ -129,7 +130,7 @@ def test_missing_index_does_not_create_database(index: Path) -> None:
     index.unlink()
     result = CliRunner().invoke(cli.app, ["duplicates"])
     assert result.exit_code == 1
-    assert "Run `ccc index` first" in result.output
+    assert f"Run `{COMMAND} index` first" in result.output
     assert not index.exists()
 
 
@@ -140,7 +141,7 @@ def test_index_file_without_table_reports_missing_index(project: Path) -> None:
     assert path.is_file()
     result = CliRunner().invoke(cli.app, ["duplicates"])
     assert result.exit_code == 1
-    assert "Run `ccc index` first" in result.output
+    assert f"Run `{COMMAND} index` first" in result.output
 
 
 def test_rolls_back_the_journal_of_an_interrupted_write(index: Path) -> None:

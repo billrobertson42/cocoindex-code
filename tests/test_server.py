@@ -4,6 +4,7 @@ import pytest
 from mcp import Client
 
 from cocoindex_code import client as daemon_client
+from cocoindex_code._identity import APP_NAME, COMMAND, ENV_DIR, SETTINGS_DIR_NAME
 from cocoindex_code._version import __version__
 from cocoindex_code.protocol import SearchResponse
 from cocoindex_code.server import create_mcp_server
@@ -39,20 +40,20 @@ async def test_mcp_server_reports_own_version() -> None:
     server = create_mcp_server(".")
     async with Client(server, raise_exceptions=True) as client:
         assert client.server_info is not None
-        assert client.server_info.name == "cocoindex-code"
+        assert client.server_info.name == APP_NAME
         assert client.server_info.version == __version__
 
 
 def _repo_below_stale_home_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """cwd in a repo with no settings, below a $HOME an older ccc made a project."""
     home = tmp_path / "home"
-    (home / ".cocoindex_code").mkdir(parents=True)
-    (home / ".cocoindex_code" / "settings.yml").write_text("include_patterns: []\n")
+    (home / SETTINGS_DIR_NAME).mkdir(parents=True)
+    (home / SETTINGS_DIR_NAME / "settings.yml").write_text("include_patterns: []\n")
     repo = home / "projects" / "app"
     (repo / ".git").mkdir(parents=True)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
-    monkeypatch.delenv("COCOINDEX_CODE_DIR", raising=False)
+    monkeypatch.delenv(ENV_DIR, raising=False)
     monkeypatch.chdir(repo)
     return home
 
@@ -74,8 +75,8 @@ async def test_search_from_repo_below_stale_home_project_carries_the_note(
     assert result.structured_content is not None
     message = result.structured_content["message"]
     assert message.startswith("daemon message\nNote: ")
-    assert f"{home / 'projects' / 'app'} has no ccc project of its own" in message
-    assert "ccc reset --all" in message
+    assert f"{home / 'projects' / 'app'} has no {COMMAND} project of its own" in message
+    assert f"{COMMAND} reset --all" in message
 
 
 async def test_failed_search_below_stale_home_project_still_carries_the_note(
@@ -96,4 +97,4 @@ async def test_failed_search_below_stale_home_project_still_carries_the_note(
     message = result.structured_content["message"]
     assert result.structured_content["success"] is False
     assert message.startswith("Query failed: indexing took too long\nNote: ")
-    assert "ccc reset --all" in message
+    assert f"{COMMAND} reset --all" in message

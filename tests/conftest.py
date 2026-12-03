@@ -12,14 +12,16 @@ import numpy as np
 import pytest
 from cocoindex.resources.schema import VectorSchema
 
+from cocoindex_code._identity import ENV_ROOT_PATH
+
 if TYPE_CHECKING:
     from cocoindex_code.daemon import ProjectRegistry
     from cocoindex_code.protocol import IndexingProgress
     from cocoindex_code.settings import UserSettings
 
-# === Environment setup BEFORE any cocoindex_code imports ===
+# === Environment setup BEFORE any cocoindex_code imports (but stdlib-only _identity) ===
 _TEST_DIR = Path(tempfile.mkdtemp(prefix="cocoindex_test_"))
-os.environ["COCOINDEX_CODE_ROOT_PATH"] = str(_TEST_DIR)
+os.environ[ENV_ROOT_PATH] = str(_TEST_DIR)
 
 
 # Lighter than the production default (Snowflake/snowflake-arctic-embed-xs)

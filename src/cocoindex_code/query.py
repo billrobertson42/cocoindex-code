@@ -1,5 +1,7 @@
 """Query implementation for codebase search."""
 
+# Modified in this fork: names come from _identity.py.
+
 from __future__ import annotations
 
 import heapq
@@ -9,6 +11,7 @@ from typing import Any
 
 import numpy as np
 
+from ._identity import COMMAND, ISSUES_URL
 from .schema import QueryResult
 from .shared import EMBEDDER, QUERY_EMBED_PARAMS, SQLITE_DB
 
@@ -31,8 +34,8 @@ def _checked(rows: list[tuple[Any, ...]], query_shape: str) -> list[tuple[Any, .
         raise RuntimeError(
             f"Vector index returned a row with no distance ({query_shape}, "
             f"file_path={bad[0]!r}). Please report this at "
-            "https://github.com/cocoindex-io/cocoindex-code/issues along with "
-            "the output of `ccc doctor`."
+            f"{ISSUES_URL} along with "
+            f"the output of `{COMMAND} doctor`."
         )
     return rows
 

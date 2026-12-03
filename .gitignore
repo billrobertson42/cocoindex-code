@@ -50,6 +50,7 @@ src/cocoindex_code/_version.py
 
 # CocoIndex Code (ccc)
 /.cocoindex_code/
+/.cocoindex_doc/
 
 # Docker E2E fixtures contain a `lib/` dir that the generic Python rule above
 # would ignore — keep it tracked.

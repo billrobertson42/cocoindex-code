@@ -1,4 +1,4 @@
-"""Retrieval-quality evaluation over a file of saved queries (``ccc eval``)."""
+"""Retrieval-quality evaluation over a file of saved queries (``eval`` command)."""
 
 from __future__ import annotations
 
@@ -13,7 +13,11 @@ import msgspec
 import yaml
 from cocoindex.connectors import sqlite
 
+from ._identity import COMMAND
+
 _ALLOWED_KEYS = frozenset({"query", "expect", "lang", "path"})
+
+_NO_INDEX_MESSAGE = f"Index not created yet. Run `{COMMAND} index` first."
 
 
 class EvalQuery(msgspec.Struct, frozen=True):
@@ -131,13 +135,13 @@ def indexed_file_paths(database: Path) -> set[str]:
     """Return the distinct file paths stored in the index."""
     # Connecting would create a missing file; see find_duplicate_groups.
     if not database.is_file():
-        raise ValueError("Index not created yet. Run `ccc index` first.")
+        raise ValueError(_NO_INDEX_MESSAGE)
     with closing(sqlite.connect(database, load_vec=True)) as db, db.readonly() as conn:
         tables = conn.execute(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'code_chunks_vec'"
         )
         if tables.fetchone() is None:
-            raise ValueError("Index not created yet. Run `ccc index` first.")
+            raise ValueError(_NO_INDEX_MESSAGE)
         return {row[0] for row in conn.execute("SELECT DISTINCT file_path FROM code_chunks_vec")}
 
 

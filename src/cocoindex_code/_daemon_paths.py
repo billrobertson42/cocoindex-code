@@ -4,6 +4,8 @@ Lightweight module with no cocoindex dependency so that the CLI client
 can import these without pulling in the full daemon stack.
 """
 
+# Modified in this fork: names come from _identity.py.
+
 from __future__ import annotations
 
 import hashlib
@@ -16,6 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
 
+from ._identity import ENV_RUNTIME_DIR, PIPE_NAME_PREFIX, SHORT_SOCKET_PREFIX
 from .settings import user_settings_dir
 
 # Max bytes in sockaddr_un.sun_path, including the NUL terminator: 104 on the
@@ -36,7 +39,7 @@ def daemon_runtime_dir() -> Path:
     :func:`user_settings_dir` for backward compatibility — non-Docker users
     see identical behavior to before the split.
     """
-    override = os.environ.get("COCOINDEX_CODE_RUNTIME_DIR")
+    override = os.environ.get(ENV_RUNTIME_DIR)
     if override:
         return Path(override)
     return user_settings_dir()
@@ -67,7 +70,7 @@ def daemon_socket_path() -> str:
     Client and daemon both resolve through here, so they agree either way.
     """
     if sys.platform == "win32":
-        return rf"\\.\pipe\cocoindex_code_{_runtime_dir_hash()}"
+        return rf"\\.\pipe\{PIPE_NAME_PREFIX}_{_runtime_dir_hash()}"
 
     path = daemon_runtime_dir() / "daemon.sock"
     if len(str(path).encode()) < _SUN_PATH_MAX:
@@ -76,7 +79,10 @@ def daemon_socket_path() -> str:
     # gettempdir() honors $TMPDIR, which is per-user and private on macOS; on
     # Linux it is usually shared /tmp, so include the uid to avoid a foreign
     # socket sitting at our address.
-    short = Path(tempfile.gettempdir()) / f"ccc-{os.getuid()}-{_runtime_dir_hash()}.sock"
+    short = (
+        Path(tempfile.gettempdir())
+        / f"{SHORT_SOCKET_PREFIX}-{os.getuid()}-{_runtime_dir_hash()}.sock"
+    )
     return str(short)
 
 

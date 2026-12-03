@@ -48,11 +48,8 @@ def test_rank_miss() -> None:
     assert first_relevant_rank([], {"a.py"}) is None
 
 
-def test_rank_multiple_expected_files_picks_earliest() -> None:
-    assert first_relevant_rank(["x.py", "b.py", "a.py"], ["a.py", "b.py"]) == 2
-
-
 def test_score_query_records_matched_file() -> None:
+    # The earliest expected file in the results wins, not the first one listed.
     result = score_query(EvalQuery("q", ["a.py", "b.py"]), ["x.py", "b.py", "a.py"])
     assert result.rank == 2
     assert result.matched_file == "b.py"
@@ -83,14 +80,13 @@ def test_summarize_boundaries_are_inclusive() -> None:
     assert summary.recall_at_10 == 1.0
 
 
-def test_summarize_empty() -> None:
-    summary = summarize([])
-    assert (summary.total, summary.recall_at_5, summary.recall_at_10, summary.mrr) == (
-        0,
-        0.0,
-        0.0,
-        0.0,
-    )
+def test_summarize_boundaries_are_exclusive_above() -> None:
+    summary = summarize([_result(6)])
+    assert summary.recall_at_5 == 0.0
+    assert summary.recall_at_10 == 1.0
+    summary = summarize([_result(11)])
+    assert summary.recall_at_10 == 0.0
+    assert summary.mrr == pytest.approx(1 / 11)
 
 
 # --- query file parsing -------------------------------------------------------
@@ -119,6 +115,43 @@ def test_load_queries_string_and_list_expect(tmp_path: Path) -> None:
         EvalQuery("anything", ["a.py"], ["python", "javascript"]),
         EvalQuery("prefixed glob", ["lib/database.py"], None, "lib/*"),
     ]
+
+
+@pytest.mark.parametrize(
+    ("raw", "normalized"),
+    [
+        ("lib/./x.py", "lib/x.py"),
+        ("a//b.py", "a/b.py"),
+        ("lib/../main.py", "main.py"),
+        ("  lib/x.py  ", "lib/x.py"),
+    ],
+)
+def test_parse_queries_normalizes_paths(raw: str, normalized: str) -> None:
+    (expect_query,) = parse_queries([{"query": "q", "expect": raw}])
+    assert expect_query.expect == [normalized]
+    (path_query,) = parse_queries([{"query": "q", "expect": "a.py", "path": raw}])
+    assert path_query.path == normalized
+
+
+def test_parse_queries_strips_whitespace() -> None:
+    queries = parse_queries(
+        [
+            {"query": "  q  ", "expect": " a.py ", "lang": " python ", "path": "  lib/*  "},
+            {"query": "q", "expect": ["a.py"], "lang": [" python ", "rust\n"]},
+        ]
+    )
+    assert queries == [
+        EvalQuery("q", ["a.py"], ["python"], "lib/*"),
+        EvalQuery("q", ["a.py"], ["python", "rust"]),
+    ]
+
+
+@pytest.mark.parametrize("raw", [".", "..", "a/../..", "./", "  ..  "])
+def test_parse_queries_rejects_paths_outside_root(raw: str) -> None:
+    with pytest.raises(ValueError, match="entry 1: expected a path relative"):
+        parse_queries([{"query": "q", "expect": raw}])
+    with pytest.raises(ValueError, match="entry 1: `path`: expected a path relative"):
+        parse_queries([{"query": "q", "expect": "a.py", "path": raw}])
 
 
 @pytest.mark.parametrize(

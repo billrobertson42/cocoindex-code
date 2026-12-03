@@ -189,10 +189,11 @@ def score_query(query: EvalQuery, file_paths: Sequence[str]) -> QueryResult:
 
 
 def summarize(results: Sequence[QueryResult]) -> EvalSummary:
-    """Recall@5, recall@10 and mean reciprocal rank (a miss scores 0)."""
+    """Recall@5, recall@10 and mean reciprocal rank (a miss scores 0).
+
+    ``results`` is non-empty: ``parse_queries`` rejects a query file without entries.
+    """
     total = len(results)
-    if total == 0:
-        return EvalSummary(total=0, recall_at_5=0.0, recall_at_10=0.0, mrr=0.0)
     ranks = [r.rank for r in results]
     return EvalSummary(
         total=total,

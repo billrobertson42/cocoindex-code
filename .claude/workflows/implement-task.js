@@ -6,7 +6,7 @@ export const meta = {
     { title: 'Scout', detail: 'map the code the task touches and size it' },
     { title: 'Design', detail: 'competing approaches and a judge, only for medium or large tasks' },
     { title: 'Build', detail: 'one agent implements with tests' },
-    { title: 'Review', detail: 'checks plus lens reviewers, each lens adversarially verified' },
+    { title: 'Review', detail: 'checks plus lens reviewers, each lens adversarially verified for medium and large tasks' },
     { title: 'Fix', detail: 'fix confirmed findings and failing checks, then review again' },
     { title: 'Gate', detail: 'check the phase exit gate through the CLI, when one is given' },
   ],
@@ -263,8 +263,10 @@ const runChecks = label => agent(
   { label, phase: 'Review', schema: CHECKS },
 )
 
-// One reviewer per lens, then one skeptic per lens that tries to refute that
-// lens's findings. Pipelined, so a lens verifies as soon as its review is done.
+// One reviewer per lens, then, for medium and large tasks, one skeptic per lens
+// that tries to refute that lens's findings. Small tasks skip the skeptic to
+// save cost: their findings go straight to the fixer. Pipelined, so a lens
+// verifies as soon as its review is done.
 const reviewLenses = (lenses, round) => pipeline(
   lenses,
   l => agent(
@@ -273,6 +275,7 @@ const reviewLenses = (lenses, round) => pipeline(
   ),
   (r, l) => {
     if (!r || r.findings.length === 0) return []
+    if (scout.complexity === 'small') return r.findings.map(f => ({ ...f, lens: l.key, unverified: true }))
     return agent(
       `${ctx}\n\nTry to refute each finding below by reading the code. Mark real=true only when you can confirm the failure from the code; if uncertain, real=false. Index findings from 0.\n\n${JSON.stringify(r.findings, null, 2)}`,
       { label: `verify:${l.key}:r${round}`, phase: 'Review', schema: VERDICTS },
@@ -310,7 +313,7 @@ while (true) {
 
   phase('Fix')
   await agent(
-    `${ctx}\n\nFix these confirmed review findings and failing checks in the working tree. Change only what they require, keep the project rules, and run the checks again when done. Do not commit.\n\nFindings:\n${JSON.stringify(confirmed, null, 2)}\n\nFailing checks:\n${JSON.stringify(checks ? checks.failures : 'checks agent failed to report', null, 2)}`,
+    `${ctx}\n\nFix these review findings and failing checks in the working tree. A finding marked unverified has not been checked by a skeptic: confirm it against the code first, and skip it if it is wrong, saying why. Change only what they require, keep the project rules, and run the checks again when done. Do not commit.\n\nFindings:\n${JSON.stringify(confirmed, null, 2)}\n\nFailing checks:\n${JSON.stringify(checks ? checks.failures : 'checks agent failed to report', null, 2)}`,
     { label: `fix:r${round}`, phase: 'Fix' },
   )
   // Re-review with correctness plus every lens that had a confirmed finding.
